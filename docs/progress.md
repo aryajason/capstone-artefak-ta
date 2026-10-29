@@ -21,10 +21,12 @@ Update this at the end of every Claude Code session: what got done, what's next,
 6. Open http://localhost:5173; it redirects to `/login`. Use the "Skeleton routes" links to click through every page.
 
 ## Next
+- **Next session starts here: Step 4, layouts and shared components** (new branch `feat/layouts-components`,
+  stacked on `feat/frontend-skeleton`). One layout per role, shared Sidebar, Card, StatusBadge, Table; 401/403 pages
+  and the wrong-role check; add `lucide-react` icons then (not installed yet, nothing uses them).
+  Plan it first, no code until the plan is agreed.
 - Lock the decisions in `docs/plan.md` with the group.
 - Create the GitHub repo and push `main`, `chore/docker-setup`, `chore/backend-skeleton`, `feat/frontend-skeleton`.
-- Step 4 (`feat/layouts-components`): one layout per role, shared Sidebar, Card, StatusBadge, Table; 401/403 pages
-  and the wrong-role check; add `lucide-react` icons then (not installed yet, nothing uses them).
 - Step 5 (`feat/mock-api`): `src/api/` returning mock data shaped like `docs/api.md`, once that file exists.
 - Davi: write `docs/api.md`; then login (bcrypt + JWT) on top of the backend shell.
 - Backend must create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
