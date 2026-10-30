@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 
 // TEMPORARY: what every page shows until it is built. Delete this file once no page uses it.
@@ -15,9 +16,10 @@ const skeletonLinks = [
 type ComingSoonProps = {
   title: string
   role: string
+  children?: ReactNode // extra content shown under the "Coming soon" line
 }
 
-export default function ComingSoon({ title, role }: ComingSoonProps) {
+export default function ComingSoon({ title, role, children }: ComingSoonProps) {
   const { pathname } = useLocation()
   const { id } = useParams()
 
@@ -34,6 +36,8 @@ export default function ComingSoon({ title, role }: ComingSoonProps) {
           </>
         )}
       </p>
+
+      {children}
 
       <nav className="mt-10 border-t border-slate-200 pt-6">
         <h2 className="text-sm font-semibold text-slate-700">Skeleton routes</h2>
