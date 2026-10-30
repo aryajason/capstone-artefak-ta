@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { listFakeUsers } from '../../api/session.ts'
 import { pathAfterLogin } from '../../auth/redirect.ts'
 import { useSession } from '../../auth/sessionContext.ts'
+import Card from '../../components/Card.tsx'
 import { roleLabels, type Role } from '../../types/index.ts'
 
 // TEMPORARY: stands in for the login form so we can test layouts and role checks.
@@ -17,9 +18,8 @@ export default function DevLogin() {
   }
 
   return (
-    <section className="mt-6 rounded-card border border-line bg-surface p-card shadow-card">
-      <h2 className="text-sm font-semibold text-heading">Log in as a fake user</h2>
-      <p className="mt-1 text-xs text-muted">There is no real login yet. Pick a user to test the app.</p>
+    <Card title="Log in as a fake user" className="mt-6">
+      <p className="text-xs text-muted">There is no real login yet. Pick a user to test the app.</p>
       <ul className="mt-4 space-y-2">
         {listFakeUsers().map((user) => (
           <li key={user.id}>
@@ -34,6 +34,6 @@ export default function DevLogin() {
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   )
 }
