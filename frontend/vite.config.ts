@@ -10,5 +10,9 @@ export default defineConfig({
     // so fail loudly instead of quietly moving to another port if 5173 is taken.
     port: 5173,
     strictPort: true,
+    // In GitHub Codespaces the page is opened through an address like
+    // https://<codespace-name>-5173.app.github.dev. Vite blocks addresses it doesn't know,
+    // so allow that domain (the leading dot means "and every address ending in it").
+    allowedHosts: ['.app.github.dev'],
   },
 })

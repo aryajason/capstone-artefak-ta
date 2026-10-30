@@ -1,0 +1,17 @@
+{
+  "name": "Artefak TA (frontend)",
+  // Node 24.21.0, the same version we use locally. Pinned so every Codespace gets the same setup.
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.3-24-bookworm",
+
+  // Runs once when the Codespace is created: install the frontend's packages from package-lock.json.
+  "postCreateCommand": "cd frontend && npm ci",
+
+  // The Vite dev server. Codespaces opens it in a browser tab when it starts.
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": {
+      "label": "Frontend (Vite)",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
