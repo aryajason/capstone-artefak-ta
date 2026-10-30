@@ -22,6 +22,10 @@ The full plan is in `docs/plan.md`. Read it before planning any feature. What's 
 ## Rules
 - Pages never hard-code data. All API calls go through `frontend/src/api/`.
 - Match the PNGs in `docs/design/`. Reuse components in `frontend/src/components/`.
+- Styling lives in one place: the Tailwind theme in `frontend/src/index.css` (colors, font, text sizes, corners,
+  spacing). Use its names (`bg-surface`, `text-muted`, `rounded-card`, `p-page`, ...) and the shared components;
+  never raw values like `#1E293B`, `gray-500` or `text-[11px]`. If a value is missing, add a name to the theme.
+  Until the Figma PNGs exist, follow the look of `reference/frontend-old`.
 - The API contract is `docs/api.md`. If the code and the contract disagree, stop and ask.
 - `reference/` holds our old code. Read it for ideas and markup, but never import from it, and don't copy whole files without asking. Its names and logic are outdated.
 - Never commit `.env`. Only `.env.example` goes to GitHub.
