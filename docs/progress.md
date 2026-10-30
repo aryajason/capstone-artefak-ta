@@ -25,6 +25,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
     `src/router.tsx` says which role may open it (`handle: onlyFor('ADMIN')`); each page sets its top-bar title.
   - TEMPORARY fake login: `src/api/session.ts` (one fake user per role, remembered in the browser) and the
     "Log in as a fake user" buttons on `/login` (`src/pages/auth/DevLogin.tsx`).
+- Week 9: first draft of `docs/api.md` on branch `docs/api-draft` (from `main`), marked "DRAFT, needs Davi's
+  review": all 24 endpoints, who may call them, example JSON, and 16 open questions at the end.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -36,19 +38,18 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here: Step 5, mock API** (`feat/mock-api`): `src/api/` returning mock data shaped like
-  `docs/api.md`, once that file exists. Pages can then be built with the shared components.
+- **Next session starts here:** Davi reviews `docs/api.md` (branch `docs/api-draft`) and answers its open
+  questions. Then Step 5, mock API (`feat/mock-api`): `src/api/` returning mock data shaped exactly like the
+  examples in `docs/api.md`. Pages can then be built with the shared components.
 - Update the group's shared plan doc: no 401 page (logged-out users are redirected to `/login`), and the
   styling rule above.
 - Lock the decisions in `docs/plan.md` with the group.
-- Create the GitHub repo and push `main`, `chore/docker-setup`, `chore/backend-skeleton`, `feat/frontend-skeleton`,
-  `feat/layouts-components`.
 - When the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` + JWT, build the
   real form in `LoginPage.tsx`, delete `DevLogin.tsx`.
 - When the Figma PNGs arrive: change the values in `frontend/src/index.css` first, then adjust components.
-- Davi: write `docs/api.md`; then login (bcrypt + JWT) on top of the backend shell.
+- Davi: login (bcrypt + JWT) on top of the backend shell, following `docs/api.md`.
 - Backend must create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
 
 ## Blocked / questions
 - `docs/design/` has no PNGs yet (Devina).
-- `docs/api.md` doesn't exist yet, so the mock API layer waits for it.
+- The mock API waits for Davi's review of `docs/api.md` (open questions 1–6 change who can see and download what).
