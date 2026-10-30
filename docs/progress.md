@@ -11,6 +11,20 @@ Update this at the end of every Claude Code session: what got done, what's next,
   pages checklist exists and shows a temporary "Coming soon" page (`src/pages/ComingSoon.tsx`); `/` redirects to
   `/login`; unknown addresses show a 404 page. One page file per route in `src/pages/<role>/`, so each teammate edits
   their own file. Empty `src/api/`, `src/components/`, `src/layouts/`, `src/types/` folders are ready for Step 4–5.
+- Week 9: Step 4, layouts and shared components (branch `feat/layouts-components`, stacked on
+  `feat/frontend-skeleton`). The Figma design isn't ready, so the look copies `reference/frontend-old`.
+  - Theme: every color, font (Geist), text size, corner and spacing is a named value in `src/index.css`.
+    Changing the design later = changing that file. Rule added to `CLAUDE.md`.
+  - Components in `src/components/`: Sidebar, TopBar, PageHeader, Card, StatCard, Button, StatusBadge, Table,
+    LoadingState, EmptyState, ErrorState, ErrorScreen, Avatar, BrandMark. Icons: `lucide-react` 1.57.0 (pinned).
+  - Layouts in `src/layouts/`: AppLayout (sidebar, logged-in roles), PublicLayout (visitors), AuthLayout (login
+    screens), RepositoryLayout (`/repository*`: sidebar when logged in, public header otherwise). Sidebar menus per
+    role are in `layouts/navigation.ts`.
+  - Access: logged out -> `/login?from=<page>`, and back to that page after login. Wrong role -> 403 page inside
+    the user's own layout. Group decision: no 401 page (the redirect replaces it). Each route group in
+    `src/router.tsx` says which role may open it (`handle: onlyFor('ADMIN')`); each page sets its top-bar title.
+  - TEMPORARY fake login: `src/api/session.ts` (one fake user per role, remembered in the browser) and the
+    "Log in as a fake user" buttons on `/login` (`src/pages/auth/DevLogin.tsx`).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -18,16 +32,20 @@ Update this at the end of every Claude Code session: what got done, what's next,
 3. `cd backend && npm install && npx prisma migrate dev && npm run dev`
 4. Open http://localhost:3000/health; it should say `{"status":"ok","database":"ok"}`
 5. In a second terminal: `cd frontend && npm install && npm run dev`
-6. Open http://localhost:5173; it redirects to `/login`. Use the "Skeleton routes" links to click through every page.
+6. Open http://localhost:5173; it redirects to `/login`. Pick a fake user under "Log in as a fake user", then use
+   the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here: Step 4, layouts and shared components** (new branch `feat/layouts-components`,
-  stacked on `feat/frontend-skeleton`). One layout per role, shared Sidebar, Card, StatusBadge, Table; 401/403 pages
-  and the wrong-role check; add `lucide-react` icons then (not installed yet, nothing uses them).
-  Plan it first, no code until the plan is agreed.
+- **Next session starts here: Step 5, mock API** (`feat/mock-api`): `src/api/` returning mock data shaped like
+  `docs/api.md`, once that file exists. Pages can then be built with the shared components.
+- Update the group's shared plan doc: no 401 page (logged-out users are redirected to `/login`), and the
+  styling rule above.
 - Lock the decisions in `docs/plan.md` with the group.
-- Create the GitHub repo and push `main`, `chore/docker-setup`, `chore/backend-skeleton`, `feat/frontend-skeleton`.
-- Step 5 (`feat/mock-api`): `src/api/` returning mock data shaped like `docs/api.md`, once that file exists.
+- Create the GitHub repo and push `main`, `chore/docker-setup`, `chore/backend-skeleton`, `feat/frontend-skeleton`,
+  `feat/layouts-components`.
+- When the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` + JWT, build the
+  real form in `LoginPage.tsx`, delete `DevLogin.tsx`.
+- When the Figma PNGs arrive: change the values in `frontend/src/index.css` first, then adjust components.
 - Davi: write `docs/api.md`; then login (bcrypt + JWT) on top of the backend shell.
 - Backend must create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
 

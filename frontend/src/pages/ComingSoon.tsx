@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import Card from '../components/Card.tsx'
+import PageHeader from '../components/PageHeader.tsx'
 
 // TEMPORARY: what every page shows until it is built. Delete this file once no page uses it.
-// The link list below is only for clicking through the skeleton; real navigation comes with the
-// role layouts in Step 4.
+// The link list below is for jumping between roles' pages while testing (e.g. to see the 403 page).
 const skeletonLinks = [
   { group: 'Anyone', links: ['/login', '/forgot-password'] },
   { group: 'Student', links: ['/dashboard', '/upload', '/submissions', '/submissions/demo-id'] },
@@ -15,36 +17,40 @@ const skeletonLinks = [
 type ComingSoonProps = {
   title: string
   role: string
+  children?: ReactNode // extra content shown under the "Coming soon" card
 }
 
-export default function ComingSoon({ title, role }: ComingSoonProps) {
+export default function ComingSoon({ title, role, children }: ComingSoonProps) {
   const { pathname } = useLocation()
   const { id } = useParams()
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <p className="text-sm font-medium text-slate-500">{role}</p>
-      <h1 className="mt-1 text-2xl font-bold text-slate-900">{title}</h1>
-      <p className="mt-2 text-slate-600">
-        Coming soon. Route: <code className="break-all rounded bg-slate-100 px-1">{pathname}</code>
-        {id && (
-          <>
-            {' '}
-            (id: <code className="rounded bg-slate-100 px-1">{id}</code>)
-          </>
-        )}
-      </p>
+    <>
+      <PageHeader title={title} description={`${role} page`} />
 
-      <nav className="mt-10 border-t border-slate-200 pt-6">
-        <h2 className="text-sm font-semibold text-slate-700">Skeleton routes</h2>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+      <Card>
+        <p className="text-xs text-muted">
+          Coming soon. Route: <code className="rounded bg-surface-hover px-1 break-all">{pathname}</code>
+          {id && (
+            <>
+              {' '}
+              (id: <code className="rounded bg-surface-hover px-1">{id}</code>)
+            </>
+          )}
+        </p>
+      </Card>
+
+      {children}
+
+      <Card title="Skeleton routes" className="mt-6">
+        <div className="grid gap-4 sm:grid-cols-2">
           {skeletonLinks.map(({ group, links }) => (
             <div key={group}>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group}</h3>
+              <h3 className="text-2xs font-semibold tracking-wide text-muted uppercase">{group}</h3>
               <ul className="mt-1 space-y-1">
                 {links.map((to) => (
                   <li key={to}>
-                    <Link to={to} className="text-blue-700 hover:underline">
+                    <Link to={to} className="text-xs font-medium text-body break-all hover:underline">
                       {to}
                     </Link>
                   </li>
@@ -53,7 +59,7 @@ export default function ComingSoon({ title, role }: ComingSoonProps) {
             </div>
           ))}
         </div>
-      </nav>
-    </main>
+      </Card>
+    </>
   )
 }

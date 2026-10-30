@@ -1,5 +1,10 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 
+import HomeRedirect from './auth/HomeRedirect.tsx'
+import AppLayout from './layouts/AppLayout.tsx'
+import AuthLayout from './layouts/AuthLayout.tsx'
+import RepositoryLayout from './layouts/RepositoryLayout.tsx'
+import type { RouteHandle } from './layouts/useRouteHandle.ts'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.tsx'
 import LoginPage from './pages/auth/LoginPage.tsx'
 import StudentDashboardPage from './pages/student/StudentDashboardPage.tsx'
@@ -16,34 +21,65 @@ import RepositoryPage from './pages/public/RepositoryPage.tsx'
 import ArtifactDetailPage from './pages/public/ArtifactDetailPage.tsx'
 import NotFoundPage from './pages/errors/NotFoundPage.tsx'
 
+// Small helpers so the route list below reads clearly (and TypeScript catches typos in role names).
+const onlyFor = (role: RouteHandle['role']): RouteHandle => ({ role })
+const titled = (title: string): RouteHandle => ({ title })
+
 // Every page in the app and its address. Routes come from the pages checklist in docs/plan.md.
-// Role layouts and "wrong role" (403) checks get added in Step 4.
+// A route without a `path` groups the routes inside it under a layout or a role check.
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/login" replace /> },
+  { path: '/', element: <HomeRedirect /> },
 
-  // Anyone
-  { path: '/login', element: <LoginPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  // Anyone: login screens
+  {
+    element: <AuthLayout />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+    ],
+  },
 
-  // Student
-  { path: '/dashboard', element: <StudentDashboardPage /> },
-  { path: '/upload', element: <UploadPage /> },
-  { path: '/submissions', element: <MySubmissionsPage /> },
-  { path: '/submissions/:id', element: <SubmissionDetailPage /> },
+  // Logged-in users only. AppLayout sends logged-out visitors to /login and shows the 403 page
+  // when someone opens a group meant for another role.
+  {
+    element: <AppLayout />,
+    children: [
+      {
+        handle: onlyFor('STUDENT'),
+        children: [
+          { path: '/dashboard', element: <StudentDashboardPage />, handle: titled('Dashboard') },
+          { path: '/upload', element: <UploadPage />, handle: titled('Upload Artifact') },
+          { path: '/submissions', element: <MySubmissionsPage />, handle: titled('My Submissions') },
+          { path: '/submissions/:id', element: <SubmissionDetailPage />, handle: titled('Submission Detail') },
+        ],
+      },
+      {
+        handle: onlyFor('ADMIN'),
+        children: [
+          { path: '/admin', element: <AdminDashboardPage />, handle: titled('Dashboard') },
+          { path: '/admin/submissions', element: <SubmissionQueuePage />, handle: titled('Submissions') },
+          { path: '/admin/submissions/:id', element: <ReviewSubmissionPage />, handle: titled('Review Submission') },
+          { path: '/admin/audit-logs', element: <AuditLogPage />, handle: titled('Audit Logs') },
+        ],
+      },
+      {
+        handle: onlyFor('FACULTY_ADMIN'),
+        children: [
+          { path: '/faculty', element: <FacultyDashboardPage />, handle: titled('Dashboard') },
+          { path: '/faculty/verify', element: <CheckCodePage />, handle: titled('Check Code') },
+        ],
+      },
+    ],
+  },
 
-  // Admin
-  { path: '/admin', element: <AdminDashboardPage /> },
-  { path: '/admin/submissions', element: <SubmissionQueuePage /> },
-  { path: '/admin/submissions/:id', element: <ReviewSubmissionPage /> },
-  { path: '/admin/audit-logs', element: <AuditLogPage /> },
-
-  // Faculty admin
-  { path: '/faculty', element: <FacultyDashboardPage /> },
-  { path: '/faculty/verify', element: <CheckCodePage /> },
-
-  // Visitor (no login)
-  { path: '/repository', element: <RepositoryPage /> },
-  { path: '/repository/:id', element: <ArtifactDetailPage /> },
+  // Anyone, logged in or not: sidebar layout when logged in, public header for visitors
+  {
+    element: <RepositoryLayout />,
+    children: [
+      { path: '/repository', element: <RepositoryPage />, handle: titled('Repository') },
+      { path: '/repository/:id', element: <ArtifactDetailPage />, handle: titled('Artifact Detail') },
+    ],
+  },
 
   { path: '*', element: <NotFoundPage /> },
 ])
