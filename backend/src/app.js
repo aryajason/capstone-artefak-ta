@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const prisma = require("./lib/prisma");
 const { notFound, errorHandler } = require("./middleware/errors");
+const authRoutes = require("./routes/auth");
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
@@ -18,6 +19,8 @@ app.get("/health", async (req, res) => {
     res.status(503).json({ status: "error", database: "unreachable" });
   }
 });
+
+app.use("/auth", authRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
