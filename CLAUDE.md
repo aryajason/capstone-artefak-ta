@@ -44,3 +44,5 @@ This replaces the Davi and Arya split in `docs/plan.md`.
 - Backend dev server: `cd backend && npm run dev`
 - Database migration: `cd backend && npx prisma migrate dev`
 - View data: `cd backend && npx prisma studio`
+- Backend tests: `cd backend && npm test`
+- Test users: `cd backend && npx prisma db seed`
