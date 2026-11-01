@@ -12,6 +12,12 @@ The full plan is in `docs/plan.md`. Read it before planning any feature. What's 
 - Email: Nodemailer to Mailpit (local only)
 - Everything runs with Docker Compose
 
+## Who owns what
+- `backend/`: Arya
+- `frontend/`: Davi
+
+This replaces the Davi and Arya split in `docs/plan.md`.
+
 ## Fixed names (never invent new ones)
 - Roles: STUDENT, ADMIN, FACULTY_ADMIN (visitors don't log in)
 - Submission states: DRAFT, SUBMITTED, NEED_REVISION, VERIFIED, REVOKED (UI may show SUBMITTED as "In Review")

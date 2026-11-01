@@ -11,7 +11,7 @@ Update this at the end of every Claude Code session: what got done, what's next,
   pages checklist exists and shows a temporary "Coming soon" page (`src/pages/ComingSoon.tsx`); `/` redirects to
   `/login`; unknown addresses show a 404 page. One page file per route in `src/pages/<role>/`, so each teammate edits
   their own file. Empty `src/api/`, `src/components/`, `src/layouts/`, `src/types/` folders are ready for Step 4–5.
-- Week 9: Step 4, layouts and shared components (merged through PR #4). The Figma design isn't ready, so the look
+- Week 9: Step 4, layouts and shared components (merge commit `37dc2ad`). The Figma design isn't ready, so the look
   copies `reference/frontend-old`.
   - Theme: every color, font (Geist), text size, corner and spacing is a named value in `src/index.css`.
     Changing the design later = changing that file. Rule added to `CLAUDE.md`.
@@ -30,6 +30,9 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: branch cleanup. Deleted the merged branches `chore/codespaces` and `feat/layouts-components` (local and
   GitHub); `chore/docker-setup`, `chore/backend-skeleton` and `feat/frontend-skeleton` were already gone. Removed
   the empty `refs/original` folder from the local `.git`. `docs/api-draft` stays until Davi's review is done.
+- Week 9: `docs/api.md` is up for review in PR #2 (open, not merged).
+- Week 9: roles changed: Arya now owns `backend/` and Davi owns `frontend/`. Mock API work stopped before any code
+  was written; its plan is on branch `feat/mock-api` (not merged) for Davi to use or drop.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -41,18 +44,20 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Davi reviews `docs/api.md` (branch `docs/api-draft`) and answers its open
-  questions. Then Step 5, mock API (`feat/mock-api`): `src/api/` returning mock data shaped exactly like the
-  examples in `docs/api.md`. Pages can then be built with the shared components.
-- Update the group's shared plan doc: no 401 page (logged-out users are redirected to `/login`), and the
-  styling rule above.
+- **Next session starts here:** Davi reviews `docs/api.md` (PR #2) and answers its open questions.
+- Arya (backend): login (bcrypt + JWT) on top of the backend shell, following `docs/api.md`.
+- Arya (backend): create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
+- Davi (frontend): decide whether to use the mock API plan on `feat/mock-api`
+  (`docs/superpowers/plans/2026-11-01-mock-api.md`) or do Step 5 another way. Pages can be built after that.
+- Davi (frontend), when the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` +
+  JWT, build the real form in `LoginPage.tsx`, delete `DevLogin.tsx`.
+- Davi (frontend), when the Figma PNGs arrive: change the values in `frontend/src/index.css` first, then adjust
+  components.
+- Update the group's shared plan doc: the new roles, no 401 page (logged-out users are redirected to `/login`), and
+  the styling rule above.
 - Lock the decisions in `docs/plan.md` with the group.
-- When the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` + JWT, build the
-  real form in `LoginPage.tsx`, delete `DevLogin.tsx`.
-- When the Figma PNGs arrive: change the values in `frontend/src/index.css` first, then adjust components.
-- Davi: login (bcrypt + JWT) on top of the backend shell, following `docs/api.md`.
-- Backend must create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
 
 ## Blocked / questions
 - `docs/design/` has no PNGs yet (Devina).
-- The mock API waits for Davi's review of `docs/api.md` (open questions 1–6 change who can see and download what).
+- `docs/api.md` is still a draft: open questions 1–6 change who can see and download what, for both the backend
+  and any mock API.
