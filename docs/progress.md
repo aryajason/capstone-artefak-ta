@@ -33,6 +33,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: `docs/api.md` is up for review in PR #2 (open, not merged).
 - Week 9: roles changed: Arya now owns `backend/` and Davi owns `frontend/`. Mock API work stopped before any code
   was written; its plan is on branch `feat/mock-api` (not merged) for Davi to use or drop.
+- Week 9: Tasks 1–3 of the auth plan (`docs/superpowers/plans/2026-11-01-auth.md`) on branch `feat/auth` (no PR yet):
+  the contract now has registration, email verification and profile (29 endpoints, 19 open questions); migration for
+  optional passwords and email verification; shared error format; backend tests on a separate test database; bcrypt
+  passwords; `POST /auth/login`; the seed with 3 test users. 29 backend tests pass.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -44,8 +48,13 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Davi reviews `docs/api.md` (PR #2) and answers its open questions.
-- Arya (backend): login (bcrypt + JWT) on top of the backend shell, following `docs/api.md`.
+- **Next session starts here:** Arya (backend): Tasks 4–7 of the auth plan on `feat/auth`
+  (`docs/superpowers/plans/2026-11-01-auth.md`): Task 4 `GET /auth/me` and the 401/403 middleware, Task 5 registration,
+  email code and resend, Task 6 profile and admin edit, Task 7 the Postman checks and final docs. Then a whole-branch
+  review, and stop for Arya's review with the test results. Run `docker compose up -d` first.
+- Davi reviews `docs/api.md` and answers its open questions. PR #2 doesn't have the new registration flow or questions
+  17–19; those are on `feat/auth`.
+- Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
 - Arya (backend): create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
 - Davi (frontend): decide whether to use the mock API plan on `feat/mock-api`
   (`docs/superpowers/plans/2026-11-01-mock-api.md`) or do Step 5 another way. Pages can be built after that.
