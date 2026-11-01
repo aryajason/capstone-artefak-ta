@@ -46,14 +46,27 @@ enum CodeStatus {
 model User {
   id            String       @id @default(uuid())
   email         String       @unique
-  passwordHash  String
-  name          String
+  passwordHash  String?      // empty until the email is verified
+  name          String?      // empty until the student fills in the profile
   role          Role         @default(STUDENT)
   studentNumber String?      // NIM, students only
   programme     String?
+  emailVerifiedAt   DateTime? // null = can't log in yet
+  emailVerification EmailVerification?
   submissions   Submission[]
   auditLogs     AuditLog[]
   createdAt     DateTime     @default(now())
+}
+
+model EmailVerification {
+  id            String    @id @default(uuid())
+  userId        String    @unique // one active code per user; a resend replaces it
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash      String    // bcrypt, never the plain code
+  expiresAt     DateTime
+  wrongAttempts Int       @default(0)
+  lastSentAt    DateTime? // null = the last send failed, so a resend is allowed at once
+  createdAt     DateTime  @default(now())
 }
 
 model Submission {
