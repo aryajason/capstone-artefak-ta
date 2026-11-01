@@ -11,8 +11,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
   pages checklist exists and shows a temporary "Coming soon" page (`src/pages/ComingSoon.tsx`); `/` redirects to
   `/login`; unknown addresses show a 404 page. One page file per route in `src/pages/<role>/`, so each teammate edits
   their own file. Empty `src/api/`, `src/components/`, `src/layouts/`, `src/types/` folders are ready for Step 4–5.
-- Week 9: Step 4, layouts and shared components (branch `feat/layouts-components`, stacked on
-  `feat/frontend-skeleton`). The Figma design isn't ready, so the look copies `reference/frontend-old`.
+- Week 9: Step 4, layouts and shared components (merged through PR #4). The Figma design isn't ready, so the look
+  copies `reference/frontend-old`.
   - Theme: every color, font (Geist), text size, corner and spacing is a named value in `src/index.css`.
     Changing the design later = changing that file. Rule added to `CLAUDE.md`.
   - Components in `src/components/`: Sidebar, TopBar, PageHeader, Card, StatCard, Button, StatusBadge, Table,
@@ -27,6 +27,9 @@ Update this at the end of every Claude Code session: what got done, what's next,
     "Log in as a fake user" buttons on `/login` (`src/pages/auth/DevLogin.tsx`).
 - Week 9: first draft of `docs/api.md` on branch `docs/api-draft` (from `main`), marked "DRAFT, needs Davi's
   review": all 24 endpoints, who may call them, example JSON, and 16 open questions at the end.
+- Week 9: branch cleanup. Deleted the merged branches `chore/codespaces` and `feat/layouts-components` (local and
+  GitHub); `chore/docker-setup`, `chore/backend-skeleton` and `feat/frontend-skeleton` were already gone. Removed
+  the empty `refs/original` folder from the local `.git`. `docs/api-draft` stays until Davi's review is done.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
