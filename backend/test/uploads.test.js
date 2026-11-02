@@ -1,0 +1,330 @@
+const { test, before, beforeEach, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { HeadBucketCommand, DeleteBucketCommand } = require("@aws-sdk/client-s3");
+const request = require("supertest");
+const { prisma, resetDb, createUser } = require("./helpers");
+const app = require("../src/app");
+const storage = require("../src/services/storage");
+const { signToken } = require("../src/services/token");
+
+const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
+const PDF_FILE = { kind: "DOCUMENT", fileName: "thesis.pdf", mimeType: "application/pdf", sizeBytes: 11 };
+
+const bearer = (user) => `Bearer ${signToken(user).token}`;
+const post = (user, path, body) => request(app).post(path).set("Authorization", bearer(user)).send(body);
+const createSubmission = async (student, status = "DRAFT") =>
+  prisma.submission.create({ data: { ...METADATA, studentId: student.id, status } });
+const addFile = (student, submission, body = PDF_FILE) =>
+  post(student, `/submissions/${submission.id}/files`, body);
+const deleteFile = (student, submissionId, fileId) =>
+  request(app)
+    .delete(`/submissions/${submissionId}/files/${fileId}`)
+    .set("Authorization", bearer(student));
+
+before(() => storage.ensureBucket());
+beforeEach(resetDb);
+after(() => prisma.$disconnect());
+
+test("ensureBucket creates a missing bucket, and running it twice is fine", async () => {
+  const testBucket = process.env.MINIO_BUCKET;
+  const newBucket = `ta-artifacts-test-${Date.now()}`;
+  process.env.MINIO_BUCKET = newBucket;
+  try {
+    await storage.ensureBucket();
+    await storage.ensureBucket();
+    await storage.client.send(new HeadBucketCommand({ Bucket: newBucket }));
+    await storage.client.send(new DeleteBucketCommand({ Bucket: newBucket }));
+  } finally {
+    process.env.MINIO_BUCKET = testBucket;
+  }
+});
+
+test("a student creates a DRAFT, with INTERNAL as the default policy", async () => {
+  const student = await createUser();
+
+  const res = await post(student, "/submissions", {
+    ...METADATA,
+    abstract: "About theses.",
+    keywords: ["thesis"],
+  });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.status, "DRAFT");
+  assert.equal(res.body.accessPolicy, "INTERNAL");
+  assert.equal(res.body.title, "A thesis");
+  assert.deepEqual(res.body.keywords, ["thesis"]);
+  assert.deepEqual(res.body.files, []);
+  assert.equal(res.body.confirmationCode, null);
+  assert.equal(res.body.student.id, student.id);
+  assert.equal(res.body.student.email, student.email);
+});
+
+test("missing or bad metadata gives 400 naming the fields", async () => {
+  const student = await createUser();
+  const res = await post(student, "/submissions", { year: 1999, accessPolicy: "SECRET" });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+  assert.deepEqual(Object.keys(res.body.error.details).sort(), ["accessPolicy", "advisor", "title", "year"]);
+});
+
+test("no token gets 401", async () => {
+  const res = await request(app).post("/submissions").send(METADATA);
+  assert.equal(res.status, 401);
+  assert.equal(res.body.error.code, "UNAUTHENTICATED");
+});
+
+test("an admin can't create a submission", async () => {
+  const admin = await createUser({ role: "ADMIN" });
+  const res = await post(admin, "/submissions", METADATA);
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.code, "FORBIDDEN");
+});
+
+test("an incomplete profile gets 403 PROFILE_INCOMPLETE", async () => {
+  const student = await createUser({ programme: null });
+  const res = await post(student, "/submissions", METADATA);
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.code, "PROFILE_INCOMPLETE");
+});
+
+test("adding a file saves it and answers with a 10-minute upload link", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+
+  const before = Date.now();
+  const res = await addFile(student, submission);
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.file.fileName, "thesis.pdf");
+  assert.equal(res.body.file.checksum, null);
+  assert.equal(res.body.file.storageKey, undefined);
+  assert.equal(res.body.upload.method, "PUT");
+  assert.deepEqual(res.body.upload.headers, { "Content-Type": "application/pdf" });
+  assert.match(res.body.upload.url, /X-Amz-Expires=600/);
+  const expiresAt = new Date(res.body.upload.expiresAt).getTime();
+  assert.ok(expiresAt >= before + 600000);
+  assert.ok(expiresAt <= Date.now() + 600000);
+
+  const saved = await prisma.artifactFile.findUnique({ where: { id: res.body.file.id } });
+  assert.match(saved.storageKey, new RegExp(`^submissions/${submission.id}/[0-9a-f-]{36}-thesis\\.pdf$`));
+});
+
+test("another student's submission gets 403, an unknown one 404", async () => {
+  const owner = await createUser();
+  const other = await createUser();
+  const submission = await createSubmission(owner);
+
+  const theirs = await addFile(other, submission);
+  const unknown = await addFile(other, { id: "2d6f8a13-7c4e-4b91-a5d2-8e0c3f7b1a64" });
+
+  assert.equal(theirs.status, 403);
+  assert.equal(theirs.body.error.code, "FORBIDDEN");
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.body.error.code, "NOT_FOUND");
+});
+
+test("a file type that isn't allowed for its kind gets 400 UNSUPPORTED_FILE_TYPE", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+
+  const exe = await addFile(student, submission, { ...PDF_FILE, fileName: "virus.exe" });
+  const wrongKind = await addFile(student, submission, { ...PDF_FILE, kind: "DOCUMENT", fileName: "data.zip" });
+  const capitals = await addFile(student, submission, { ...PDF_FILE, fileName: "THESIS.PDF" });
+
+  assert.equal(exe.status, 400);
+  assert.equal(exe.body.error.code, "UNSUPPORTED_FILE_TYPE");
+  assert.equal(wrongKind.status, 400);
+  assert.equal(capitals.status, 201);
+});
+
+test("a declared size: 100 MB passes, one byte more gets 413", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+
+  const atLimit = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 104857600 });
+  const overLimit = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 104857601 });
+
+  assert.equal(atLimit.status, 201);
+  assert.equal(overLimit.status, 413);
+  assert.equal(overLimit.body.error.code, "FILE_TOO_LARGE");
+});
+
+test("an 11th file gets 400", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await addFile(student, submission)).status, 201);
+  }
+  const res = await addFile(student, submission);
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+});
+
+test("a file can't be added once the submission has been sent", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student, "SUBMITTED");
+  const res = await addFile(student, submission);
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, "INVALID_STATE");
+});
+
+test("deleting a file removes it from MinIO and the database", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission);
+  const { storageKey } = await prisma.artifactFile.findUnique({ where: { id: body.file.id } });
+  const upload = await fetch(body.upload.url, {
+    method: "PUT",
+    headers: body.upload.headers,
+    body: "hello world",
+  });
+  assert.equal(upload.status, 200);
+  assert.equal(await storage.getFileSize(storageKey), 11);
+
+  const res = await deleteFile(student, submission.id, body.file.id);
+
+  assert.equal(res.status, 204);
+  assert.equal(await prisma.artifactFile.count(), 0);
+  assert.equal(await storage.getFileSize(storageKey), null);
+});
+
+test("deleting works in NEED_REVISION, and not after submitting", async () => {
+  const student = await createUser();
+  const revision = await createSubmission(student, "NEED_REVISION");
+  const { body } = await addFile(student, revision);
+  assert.equal((await deleteFile(student, revision.id, body.file.id)).status, 204);
+
+  const { body: kept } = await addFile(student, revision);
+  await prisma.submission.update({ where: { id: revision.id }, data: { status: "SUBMITTED" } });
+
+  const res = await deleteFile(student, revision.id, kept.file.id);
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, "INVALID_STATE");
+  assert.equal(await prisma.artifactFile.count(), 1);
+});
+
+const HELLO_SHA256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"; // of "hello world"
+const putFile = (upload, content = "hello world") =>
+  fetch(upload.url, { method: "PUT", headers: upload.headers, body: content });
+const submit = (student, submissionId) => post(student, `/submissions/${submissionId}/submit`);
+
+test("the whole flow: create, upload, submit", async () => {
+  const student = await createUser();
+  const created = await post(student, "/submissions", METADATA);
+  const added = await addFile(student, created.body, { ...PDF_FILE, sizeBytes: 999 });
+  assert.equal((await putFile(added.body.upload)).status, 200);
+
+  const res = await submit(student, created.body.id);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, "SUBMITTED");
+  assert.equal(res.body.files[0].checksum, HELLO_SHA256);
+  assert.equal(res.body.files[0].sizeBytes, 11); // the real size, not the declared one
+  assert.doesNotMatch(JSON.stringify(res.body), /storageKey/);
+
+  const logs = await prisma.auditLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].action, "STATUS_CHANGE");
+  assert.equal(logs[0].oldStatus, "DRAFT");
+  assert.equal(logs[0].newStatus, "SUBMITTED");
+  assert.equal(logs[0].actorId, student.id);
+  assert.equal(logs[0].submissionId, created.body.id);
+});
+
+test("a NEED_REVISION submission can be sent again and keeps its note", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student, "NEED_REVISION");
+  await prisma.submission.update({ where: { id: submission.id }, data: { revisionNote: "Add the signed page." } });
+  const { body } = await addFile(student, submission);
+  await putFile(body.upload);
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, "SUBMITTED");
+  assert.equal(res.body.revisionNote, "Add the signed page.");
+});
+
+test("submitting twice gets 409 INVALID_STATE", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission);
+  await putFile(body.upload);
+  await submit(student, submission.id);
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, "INVALID_STATE");
+});
+
+test("submitting with no DOCUMENT gets 400", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission, { ...PDF_FILE, kind: "OTHER" });
+  await putFile(body.upload);
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+  assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
+});
+
+test("a file that never reached MinIO gets 400 FILE_NOT_UPLOADED naming it", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission);
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "FILE_NOT_UPLOADED");
+  assert.deepEqual(res.body.error.details, { fileIds: [body.file.id] });
+});
+
+test("a real file over 100 MB gets 413 and is deleted", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission);
+  const { storageKey } = await prisma.artifactFile.findUnique({ where: { id: body.file.id } });
+  await putFile(body.upload, Buffer.alloc(104857601));
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 413);
+  assert.equal(res.body.error.code, "FILE_TOO_LARGE");
+  assert.equal(await storage.getFileSize(storageKey), null);
+  assert.equal(await prisma.artifactFile.count(), 0);
+  assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
+});
+
+test("submitting needs the owner", async () => {
+  const owner = await createUser();
+  const other = await createUser();
+  const submission = await createSubmission(owner);
+
+  const notOwner = await submit(other, submission.id);
+  const noToken = await request(app).post(`/submissions/${submission.id}/submit`);
+
+  assert.equal(notOwner.status, 403);
+  assert.equal(noToken.status, 401);
+});
+
+test("deleting needs the owner, and a file of this submission", async () => {
+  const owner = await createUser();
+  const other = await createUser();
+  const submission = await createSubmission(owner);
+  const otherSubmission = await createSubmission(owner);
+  const { body } = await addFile(owner, submission);
+
+  const notOwner = await deleteFile(other, submission.id, body.file.id);
+  const wrongSubmission = await deleteFile(owner, otherSubmission.id, body.file.id);
+  const noToken = await request(app).delete(`/submissions/${submission.id}/files/${body.file.id}`);
+
+  assert.equal(notOwner.status, 403);
+  assert.equal(wrongSubmission.status, 404);
+  assert.equal(noToken.status, 401);
+  assert.equal(await prisma.artifactFile.count(), 1);
+});

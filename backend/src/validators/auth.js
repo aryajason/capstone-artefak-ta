@@ -116,6 +116,7 @@ function validateProfileChanges(body) {
 }
 
 module.exports = {
+  failIfAny,
   normalizeEmail,
   validateCredentials,
   validateRegistration,
