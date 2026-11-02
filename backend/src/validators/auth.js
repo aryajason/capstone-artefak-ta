@@ -6,6 +6,8 @@ const STUDENT_EMAIL_FORMAT = /^[^\s@\0]+@mail\.ugm\.ac\.id$/;
 const CODE_FORMAT = /^\d{6}$/;
 const MIN_PASSWORD_BYTES = 8;
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes
+const NIM_FORMAT = /^\d{2}\/\d{6}\/[A-Z]{2}\/\d{5}$/;
+const MAX_PROGRAMME_LENGTH = 100;
 
 // Emails are saved and compared in one form, so capitals can't create a second account.
 function normalizeEmail(value) {
@@ -61,10 +63,53 @@ function validateVerification(body) {
   return { email, code, password };
 }
 
+// One check per profile field. Each returns what's wrong with the trimmed value, or nothing.
+const PROFILE_CHECKS = {
+  name: (value) => (value ? null : "Name is required."),
+  studentNumber: (value) => (NIM_FORMAT.test(value) ? null : "NIM must look like 22/498765/PA/21456."),
+  programme: (value) => {
+    if (!value) return "Programme is required.";
+    return value.length > MAX_PROGRAMME_LENGTH ? "Programme can be at most 100 characters." : null;
+  },
+};
+
+// Checks the named fields and returns them trimmed.
+function checkProfileFields(body, fieldNames) {
+  const fields = {};
+  const details = {};
+  for (const fieldName of fieldNames) {
+    const raw = body?.[fieldName];
+    const value = typeof raw === "string" ? raw.trim() : "";
+    const problem = value.includes("\0")
+      ? "This contains a character that isn't allowed."
+      : PROFILE_CHECKS[fieldName](value);
+    if (problem) details[fieldName] = problem;
+    fields[fieldName] = value;
+  }
+  failIfAny(details);
+  return fields;
+}
+
+// All three fields are required.
+function validateProfile(body) {
+  return checkProfileFields(body, Object.keys(PROFILE_CHECKS));
+}
+
+// Only the fields that were sent are checked and changed.
+function validateProfileChanges(body) {
+  const sent = Object.keys(PROFILE_CHECKS).filter((fieldName) => body?.[fieldName] !== undefined);
+  if (sent.length === 0) {
+    throw new AppError(400, "VALIDATION_ERROR", "Send at least one field to change.");
+  }
+  return checkProfileFields(body, sent);
+}
+
 module.exports = {
   normalizeEmail,
   validateCredentials,
   validateRegistration,
   validateEmail,
   validateVerification,
+  validateProfile,
+  validateProfileChanges,
 };

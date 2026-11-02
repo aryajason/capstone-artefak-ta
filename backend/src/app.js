@@ -4,6 +4,7 @@ const cors = require("cors");
 const prisma = require("./lib/prisma");
 const { notFound, errorHandler } = require("./middleware/errors");
 const authRoutes = require("./routes/auth");
+const adminRoutes = require("./routes/admin");
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
@@ -21,6 +22,7 @@ app.get("/health", async (req, res) => {
 });
 
 app.use("/auth", authRoutes);
+app.use("/admin", adminRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

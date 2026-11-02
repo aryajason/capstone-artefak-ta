@@ -1,7 +1,7 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, requireRole } = require("../middleware/auth");
 const passwordService = require("../services/password");
 const { signToken } = require("../services/token");
 const verification = require("../services/verification");
@@ -11,6 +11,7 @@ const {
   validateRegistration,
   validateEmail,
   validateVerification,
+  validateProfile,
 } = require("../validators/auth");
 
 const router = express.Router();
@@ -33,6 +34,21 @@ router.post("/login", async (req, res) => {
 
 router.get("/me", requireAuth, (req, res) => {
   res.json({ user: toUser(req.user) });
+});
+
+router.put("/me/profile", requireAuth, requireRole("STUDENT"), async (req, res) => {
+  const profile = validateProfile(req.body);
+
+  // A draft hasn't been sent to anyone yet, so only a submission that has left DRAFT locks the profile.
+  const sentSubmissions = await prisma.submission.count({
+    where: { studentId: req.user.id, status: { not: "DRAFT" } },
+  });
+  if (sentSubmissions > 0) {
+    throw new AppError(409, "PROFILE_LOCKED", "Your profile is locked. Please ask an admin to change it.");
+  }
+
+  const user = await prisma.user.update({ where: { id: req.user.id }, data: profile });
+  res.json({ user: toUser(user) });
 });
 
 router.post("/register", async (req, res) => {
