@@ -1,6 +1,7 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
+const { requireAuth } = require("../middleware/auth");
 const passwordService = require("../services/password");
 const { signToken } = require("../services/token");
 const { toUser } = require("../presenters/user");
@@ -22,6 +23,10 @@ router.post("/login", async (req, res) => {
   }
 
   res.json({ ...signToken(user), user: toUser(user) });
+});
+
+router.get("/me", requireAuth, (req, res) => {
+  res.json({ user: toUser(req.user) });
 });
 
 module.exports = router;
