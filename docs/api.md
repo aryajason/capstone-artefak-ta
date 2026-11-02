@@ -1,0 +1,1363 @@
+# API contract
+
+> **DRAFT, needs Davi's review.** Drafted 30 Oct 2026 from the pages checklist and schema in `docs/plan.md`.
+> Nothing here is final until Davi (backend) and Arya (frontend) agree. The decisions that need an answer are
+> collected in [Open questions](#open-questions) at the end. Once agreed, remove this note; from then on the
+> frontend mock API and the real backend must both match this file exactly.
+
+## Contents
+
+1. [Conventions](#conventions)
+2. [All endpoints at a glance](#all-endpoints-at-a-glance)
+3. [Rules the backend enforces](#rules-the-backend-enforces)
+4. [Shared objects](#shared-objects)
+5. Endpoints: [Auth](#auth) · [Student submissions](#student-submissions) · [Admin](#admin) ·
+   [Faculty admin](#faculty-admin) · [Public repository](#public-repository) · [Health](#health)
+6. [Open questions](#open-questions)
+
+## Conventions
+
+**Base URL.** `http://localhost:3000` (the `PORT` in `backend/.env`). Paths have no `/api` prefix.
+
+**Logging in.** `POST /auth/login` returns a JWT. Every endpoint that isn't marked *Public* needs the header
+`Authorization: Bearer <token>`. The token carries the user's id and role and lasts 8 hours. There is no logout
+endpoint: the frontend logs out by forgetting the token.
+
+**Who may call.** Each endpoint lists who may call it:
+
+| Label | Meaning |
+| --- | --- |
+| Public | No token needed. If a token is sent, the backend uses it (e.g. to show more repository results). |
+| Logged in | Any valid token, any role. |
+| `STUDENT` (owner) | A student, and only for their own submissions. |
+| `ADMIN` | Admin role only. |
+| `FACULTY_ADMIN` | Faculty admin role only. |
+
+**Format.**
+- Request and response bodies are JSON (`Content-Type: application/json`), field names in camelCase.
+- Ids are UUID strings. Dates are ISO 8601 strings in UTC, e.g. `"2026-09-18T07:32:00.000Z"`.
+- Enum values are exactly the names from the schema: `STUDENT`, `SUBMITTED`, `PUBLIC`, `DOCUMENT`, `ACTIVE`, ...
+  The UI chooses how to show them (e.g. `SUBMITTED` as "In Review").
+- Fields with no value are `null`, never left out.
+- The backend never sends `passwordHash` or a file's `storageKey`.
+
+**Lists with pages.** Lists that can grow take `?page=` (starts at 1, default 1) and `?pageSize=` (default 20,
+max 100) and answer:
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 20,
+  "total": 0
+}
+```
+
+Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, or `createdAt` for audit logs).
+
+**Errors.** Every error has the same shape. `code` is for the frontend's logic and `message` is for people.
+`details` names the fields that are wrong (validation errors only, otherwise `null`).
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Some fields are missing or invalid.",
+    "details": {
+      "title": "Title is required.",
+      "year": "Year must be between 2000 and 2100."
+    }
+  }
+}
+```
+
+| HTTP status | `code` | When | What the frontend does |
+| --- | --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | A field is missing or invalid | Shows the messages next to the fields |
+| 400 | `UNSUPPORTED_FILE_TYPE` | File extension not allowed for this kind | Shows the message |
+| 400 | `FILE_NOT_UPLOADED` | Submitting while a file never reached storage | Asks to upload the file again |
+| 400 | `INVALID_RESET_TOKEN` | Reset link is wrong, used or expired | Asks to request a new link |
+| 401 | `UNAUTHENTICATED` | No token, or the token is invalid or expired | Logs out, goes to `/login?from=<page>` |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password at login | Shows "Wrong email or password" |
+| 403 | `FORBIDDEN` | Logged in, but this role or user may not do this | Shows the 403 page |
+| 404 | `NOT_FOUND` | No such item, or the caller isn't allowed to know it exists | Shows "not found" |
+| 404 | `CODE_NOT_FOUND` | A confirmation code that doesn't exist | Shows "invalid code" |
+| 409 | `INVALID_STATE` | The action isn't allowed in the submission's current state | Shows the message, reloads the data |
+| 409 | `CODE_ALREADY_REVOKED` | Revoking a code that is already revoked | Shows the message, reloads |
+| 413 | `FILE_TOO_LARGE` | A file is over 100 MB | Shows the message |
+| 500 | `INTERNAL_ERROR` | Anything unexpected | Shows the generic error state |
+
+## All endpoints at a glance
+
+| Method | Path | Who may call | Used by page | Priority |
+| --- | --- | --- | --- | --- |
+| POST | `/auth/login` | Public | Login | P1 |
+| GET | `/auth/me` | Logged in | Every page (who is logged in, after a reload) | P1 |
+| POST | `/auth/forgot` | Public | Forgot password | P2 |
+| POST | `/auth/reset` | Public | Forgot password (from the email link) | P2 |
+| GET | `/submissions/me` | `STUDENT` | Student dashboard, My submissions | P1 |
+| POST | `/submissions` | `STUDENT` | Upload artifact | P1 |
+| GET | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
+| PATCH | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail (resubmit), Review submission (edit metadata) | P1 |
+| POST | `/submissions/:id/files` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| DELETE | `/submissions/:id/files/:fileId` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| GET | `/submissions/:id/files/:fileId/download` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
+| POST | `/submissions/:id/submit` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| GET | `/admin/stats` | `ADMIN` | Admin dashboard | P1 |
+| GET | `/admin/submissions` | `ADMIN` | Admin dashboard, Submission queue | P1 |
+| PATCH | `/submissions/:id/verify` | `ADMIN` | Review submission | P1 |
+| PATCH | `/submissions/:id/request-revision` | `ADMIN` | Review submission | P1 |
+| GET | `/admin/audit-logs` | `ADMIN` | Audit log, Review submission (history) | P2 |
+| POST | `/verification/check` | `FACULTY_ADMIN` | Check confirmation code | P1 |
+| PATCH | `/verification/:code/revoke` | `FACULTY_ADMIN` | Check confirmation code | P1 |
+| GET | `/verification/history` | `FACULTY_ADMIN` | Faculty dashboard | P2 |
+| GET | `/artifacts` | Public | Public repository search | P1 |
+| GET | `/artifacts/:id` | Public | Artifact detail | P1 |
+| GET | `/artifacts/:id/files/:fileId/download` | Public | Artifact detail | P1 |
+| GET | `/health` | Public | none (checks the backend is up; already built) | done |
+
+## Rules the backend enforces
+
+### Submission states
+
+Only these changes are allowed. Anything else answers `409 INVALID_STATE`. Each change, together with its audit
+log entry (and the confirmation code, when verifying), is saved in one `prisma.$transaction`.
+
+| From | To | Who | Endpoint | Audit log `action` |
+| --- | --- | --- | --- | --- |
+| `DRAFT` | `SUBMITTED` | `STUDENT` (owner) | `POST /submissions/:id/submit` | `STATUS_CHANGE` |
+| `NEED_REVISION` | `SUBMITTED` | `STUDENT` (owner) | `POST /submissions/:id/submit` | `STATUS_CHANGE` |
+| `SUBMITTED` | `VERIFIED` | `ADMIN` | `PATCH /submissions/:id/verify` | `STATUS_CHANGE` |
+| `SUBMITTED` | `NEED_REVISION` | `ADMIN` | `PATCH /submissions/:id/request-revision` | `STATUS_CHANGE` |
+| `VERIFIED` | `REVOKED` | `FACULTY_ADMIN` | `PATCH /verification/:code/revoke` | `CODE_REVOKED` |
+
+- `REVOKED` is final.
+- `revisionNote` keeps the admin's latest note through the resubmission, so the admin can see what was asked for.
+  It is cleared when the submission is verified.
+
+### Who can see and download what
+
+Only `VERIFIED` artifacts appear in the public repository (`/artifacts`). Other states, including `REVOKED`, answer
+`404` there.
+
+| `accessPolicy` | Visitor (no token) | Logged in, any role | Owner or `ADMIN` |
+| --- | --- | --- | --- |
+| `PUBLIC` | Listed, can download | Listed, can download | Listed, can download |
+| `INTERNAL` | Listed, **cannot** download (`canDownload: false`, reason `LOGIN_REQUIRED`) | Listed, can download | Listed, can download |
+| `PRIVATE` | Not listed (`404`) | Not listed (`404`) | Listed, can download |
+
+Separately, the owner and `ADMIN` can download a submission's files **in any state** through
+`/submissions/:id/files/:fileId/download`, because the admin has to read the files before verifying them
+(see open question 2).
+
+### Files
+
+- **Max 100 MB per file** (100 × 1024 × 1024 = 104,857,600 bytes). Checked twice: against the size the browser
+  declares before uploading, and against the real size in MinIO when the student submits. A file over the limit
+  is deleted from MinIO and the request answers `413 FILE_TOO_LARGE`.
+- **At most 10 files per submission**, and **at least one `DOCUMENT`** before it can be submitted.
+- **Allowed file extensions** per kind (checked by extension, because browsers report file types inconsistently;
+  e.g. on Windows a `.zip` is often `application/x-zip-compressed`):
+
+  | `kind` | Allowed extensions |
+  | --- | --- |
+  | `DOCUMENT` | `.pdf` |
+  | `DATASET` | `.csv`, `.json`, `.xlsx`, `.zip` |
+  | `SOURCE_CODE` | `.zip`, `.tar.gz`, `.tgz` |
+  | `OTHER` | `.pdf`, `.zip`, `.png`, `.jpg`, `.jpeg`, `.mp4` |
+
+- The server makes the storage key: `submissions/<submissionId>/<uuid>-<fileName>`.
+- Upload and download links are MinIO presigned URLs that are valid for **10 minutes**.
+- The SHA-256 `checksum` is computed by the backend when the student submits. Until then it is `null`.
+
+### Upload flow, step by step
+
+1. `POST /submissions` creates a `DRAFT` with the metadata.
+2. For each file, `POST /submissions/:id/files` checks the name, kind and size, and answers with a presigned upload URL.
+3. The browser `PUT`s the file straight to that URL, with the `Content-Type` header from step 2.
+   The file never passes through the backend.
+4. `POST /submissions/:id/submit` checks every file really is in MinIO and under 100 MB, stores the checksums, and
+   changes the state to `SUBMITTED`.
+
+## Shared objects
+
+These are the shapes that several endpoints return. The endpoint examples below use them in full.
+
+**User.** Returned by login and `/auth/me`. `studentNumber` and `programme` are `null` for non-students.
+
+```json
+{
+  "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+  "email": "maya@mail.ugm.ac.id",
+  "name": "Maya Chen",
+  "role": "STUDENT",
+  "studentNumber": "22/498765/PA/21456",
+  "programme": "Computer Science"
+}
+```
+
+**ArtifactFile.** One uploaded file.
+
+```json
+{
+  "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+  "kind": "DOCUMENT",
+  "fileName": "skripsi-maya-chen.pdf",
+  "mimeType": "application/pdf",
+  "sizeBytes": 4823190,
+  "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+  "uploadedAt": "2026-09-18T07:20:11.000Z"
+}
+```
+
+**Submission.** The full record, as the owner or an admin sees it. `confirmationCode` is `null` until the
+submission is verified.
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "status": "VERIFIED",
+  "accessPolicy": "PUBLIC",
+  "revisionNote": null,
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [
+    {
+      "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+      "kind": "DOCUMENT",
+      "fileName": "skripsi-maya-chen.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 4823190,
+      "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+      "uploadedAt": "2026-09-18T07:20:11.000Z"
+    }
+  ],
+  "confirmationCode": {
+    "code": "TA-8F3K-Q7XM-2PHD",
+    "status": "ACTIVE",
+    "createdAt": "2026-09-20T02:15:44.000Z",
+    "revokedAt": null
+  },
+  "createdAt": "2026-09-18T07:05:02.000Z",
+  "updatedAt": "2026-09-20T02:15:44.000Z"
+}
+```
+
+**SubmissionSummary.** One row in a list. Admin lists add `student`.
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "year": 2026,
+  "status": "SUBMITTED",
+  "accessPolicy": "PUBLIC",
+  "fileCount": 2,
+  "createdAt": "2026-09-18T07:05:02.000Z",
+  "updatedAt": "2026-09-18T07:32:00.000Z"
+}
+```
+
+**Artifact.** A verified submission as the public repository shows it. It has no email, NIM or confirmation code.
+`downloadBlockedReason` is `null` when `canDownload` is `true`, otherwise `LOGIN_REQUIRED`.
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "accessPolicy": "INTERNAL",
+  "student": { "name": "Maya Chen", "programme": "Computer Science" },
+  "verifiedAt": "2026-09-20T02:15:44.000Z",
+  "files": [
+    {
+      "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+      "kind": "DOCUMENT",
+      "fileName": "skripsi-maya-chen.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 4823190,
+      "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+      "uploadedAt": "2026-09-18T07:20:11.000Z"
+    }
+  ],
+  "canDownload": false,
+  "downloadBlockedReason": "LOGIN_REQUIRED"
+}
+```
+
+`verifiedAt` is the confirmation code's `createdAt`; the schema has no separate column for it.
+
+---
+
+## Auth
+
+### POST /auth/login
+
+**Who:** Public · **Page:** Login · **P1**
+
+Checks the email and password (bcrypt) and returns a token plus the user.
+
+Request:
+
+```json
+{
+  "email": "maya@mail.ugm.ac.id",
+  "password": "maya-password-123"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3YjFlNGMyYSIsInJvbGUiOiJTVFVERU5UIn0.c2lnbmF0dXJl",
+  "expiresAt": "2026-10-30T16:00:00.000Z",
+  "user": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "email": "maya@mail.ugm.ac.id",
+    "name": "Maya Chen",
+    "role": "STUDENT",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (email or password empty), `401 INVALID_CREDENTIALS`. The same error is used for
+"no such email" and "wrong password", so nobody can find out which emails have accounts.
+
+### GET /auth/me
+
+**Who:** Logged in · **Page:** all (the frontend calls it on start-up to restore the session) · **P1**
+
+Request: `GET /auth/me` with the `Authorization` header. No body.
+
+Response `200 OK`:
+
+```json
+{
+  "user": {
+    "id": "c4a7e9d2-1b6f-4a3e-8d50-2e9f7c1b6a04",
+    "email": "rizky@ugm.ac.id",
+    "name": "Rizky Pratama",
+    "role": "ADMIN",
+    "studentNumber": null,
+    "programme": null
+  }
+}
+```
+
+Errors: `401 UNAUTHENTICATED`.
+
+### POST /auth/forgot
+
+**Who:** Public · **Page:** Forgot password · **P2**
+
+Emails a reset link to the address if it has an account. The link is
+`http://localhost:5173/forgot-password?token=<token>`, valid for 30 minutes and usable once.
+The answer is the same whether or not the email exists.
+
+Request:
+
+```json
+{
+  "email": "maya@mail.ugm.ac.id"
+}
+```
+
+Response `202 Accepted`:
+
+```json
+{
+  "message": "If this email has an account, we've sent a link to reset the password."
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (not an email address).
+
+### POST /auth/reset
+
+**Who:** Public · **Page:** Forgot password (opened from the email link) · **P2**
+
+Sets a new password (at least 8 characters) and uses up the token.
+
+Request:
+
+```json
+{
+  "token": "q3VmZ8xK2pL7wR4tN9bY6cH1",
+  "newPassword": "a-new-password-456"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "message": "Your password has been changed. You can log in now."
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (password too short), `400 INVALID_RESET_TOKEN`.
+
+---
+
+## Student submissions
+
+### GET /submissions/me
+
+**Who:** `STUDENT` · **Pages:** Student dashboard, My submissions · **P1**
+
+The caller's own submissions, newest first. Not paged, because a student has only a few.
+Optional filters: `status` (one state) and `q` (searches the title).
+
+Request: `GET /submissions/me?status=NEED_REVISION`
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+      "title": "Accessible Wayfinding in Complex Campus Environments",
+      "year": 2026,
+      "status": "NEED_REVISION",
+      "accessPolicy": "INTERNAL",
+      "fileCount": 1,
+      "createdAt": "2026-08-21T03:40:00.000Z",
+      "updatedAt": "2026-08-25T09:12:30.000Z"
+    }
+  ]
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (unknown status), `401`, `403`.
+
+### POST /submissions
+
+**Who:** `STUDENT` · **Page:** Upload artifact · **P1**
+
+Creates a `DRAFT` owned by the caller. `abstract` may be `null`; `keywords` may be empty.
+`accessPolicy` defaults to `INTERNAL` if left out.
+
+Request:
+
+```json
+{
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "accessPolicy": "PUBLIC"
+}
+```
+
+Response `201 Created`: the new Submission.
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "status": "DRAFT",
+  "accessPolicy": "PUBLIC",
+  "revisionNote": null,
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [],
+  "confirmationCode": null,
+  "createdAt": "2026-09-18T07:05:02.000Z",
+  "updatedAt": "2026-09-18T07:05:02.000Z"
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (title, year or advisor missing; year outside 2000–2100; unknown access policy),
+`401`, `403`.
+
+### GET /submissions/:id
+
+**Who:** `STUDENT` (owner), `ADMIN` · **Pages:** Submission detail, Review submission · **P1**
+
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382`
+
+Response `200 OK`: the Submission. This example is a student's submission that was sent back for revision:
+
+```json
+{
+  "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+  "title": "Accessible Wayfinding in Complex Campus Environments",
+  "abstract": "We designed and tested indoor navigation aids for visitors with low vision.",
+  "keywords": ["accessibility", "wayfinding"],
+  "year": 2026,
+  "advisor": "Dr. Sri Hartati",
+  "status": "NEED_REVISION",
+  "accessPolicy": "INTERNAL",
+  "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [
+    {
+      "id": "c03a7e1b-6f28-4d95-b1c4-e8a2d7f0b913",
+      "kind": "DOCUMENT",
+      "fileName": "wayfinding-thesis.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 3120544,
+      "checksum": "4e1d8a2b7c0f5e3a9d6b1c4f7a0e3d5b8c1f4a7e0d3b6c9f2a5e8d1b4c7f0a3e",
+      "uploadedAt": "2026-08-21T03:44:10.000Z"
+    }
+  ],
+  "confirmationCode": null,
+  "createdAt": "2026-08-21T03:40:00.000Z",
+  "updatedAt": "2026-08-25T09:12:30.000Z"
+}
+```
+
+Errors: `401`, `403 FORBIDDEN` (another student's submission, or a `FACULTY_ADMIN`), `404 NOT_FOUND`.
+
+### PATCH /submissions/:id
+
+**Who:** `STUDENT` (owner) when the state is `DRAFT` or `NEED_REVISION`; `ADMIN` when it is `SUBMITTED`,
+`NEED_REVISION` or `VERIFIED` · **Pages:** Submission detail (resubmit), Review submission (edit metadata) · **P1**
+
+Changes metadata. Send only the fields that change: `title`, `abstract`, `keywords`, `year`, `advisor`,
+`accessPolicy`. It never changes the state. An admin edit writes a `METADATA_EDIT` audit log entry listing the old
+and new values.
+
+Request:
+
+```json
+{
+  "title": "Accessible Wayfinding in Complex Campus Buildings",
+  "keywords": ["accessibility", "wayfinding", "low vision"]
+}
+```
+
+Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`).
+
+```json
+{
+  "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+  "title": "Accessible Wayfinding in Complex Campus Buildings",
+  "abstract": "We designed and tested indoor navigation aids for visitors with low vision.",
+  "keywords": ["accessibility", "wayfinding", "low vision"],
+  "year": 2026,
+  "advisor": "Dr. Sri Hartati",
+  "status": "NEED_REVISION",
+  "accessPolicy": "INTERNAL",
+  "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [
+    {
+      "id": "c03a7e1b-6f28-4d95-b1c4-e8a2d7f0b913",
+      "kind": "DOCUMENT",
+      "fileName": "wayfinding-thesis.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 3120544,
+      "checksum": "4e1d8a2b7c0f5e3a9d6b1c4f7a0e3d5b8c1f4a7e0d3b6c9f2a5e8d1b4c7f0a3e",
+      "uploadedAt": "2026-08-21T03:44:10.000Z"
+    }
+  ],
+  "confirmationCode": null,
+  "createdAt": "2026-08-21T03:40:00.000Z",
+  "updatedAt": "2026-08-26T01:03:12.000Z"
+}
+```
+
+Errors: `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 INVALID_STATE` (e.g. a student editing while it is
+`SUBMITTED`).
+
+### POST /submissions/:id/files
+
+**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail · **P1**
+
+Checks the file's name, kind and declared size, saves the file record (with `checksum: null`) and returns a
+presigned upload URL. `mimeType` is the browser's `file.type`, or `application/octet-stream` when that is empty.
+
+Request:
+
+```json
+{
+  "kind": "DATASET",
+  "fileName": "climate-sessions.zip",
+  "mimeType": "application/x-zip-compressed",
+  "sizeBytes": 58211840
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "file": {
+    "id": "b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15",
+    "kind": "DATASET",
+    "fileName": "climate-sessions.zip",
+    "mimeType": "application/x-zip-compressed",
+    "sizeBytes": 58211840,
+    "checksum": null,
+    "uploadedAt": "2026-09-18T07:21:40.000Z"
+  },
+  "upload": {
+    "method": "PUT",
+    "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/6c1d0e2f-climate-sessions.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=abc123",
+    "headers": { "Content-Type": "application/x-zip-compressed" },
+    "expiresAt": "2026-09-18T07:31:40.000Z"
+  }
+}
+```
+
+The browser then sends the file with `PUT <upload.url>`, the `upload.headers` and the raw file as the body (no
+`Authorization` header). MinIO answers `200` with an empty body.
+
+Errors: `400 VALIDATION_ERROR` (more than 10 files), `400 UNSUPPORTED_FILE_TYPE`, `401`, `403`, `404`,
+`409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
+
+### DELETE /submissions/:id/files/:fileId
+
+**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail · **P1**
+
+Removes a file (e.g. the wrong one was uploaded, or a revision replaces it) from the database and from MinIO.
+
+Request: `DELETE /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15`
+
+Response `204 No Content`, with no body.
+
+Errors: `401`, `403`, `404`, `409 INVALID_STATE`.
+
+### GET /submissions/:id/files/:fileId/download
+
+**Who:** `STUDENT` (owner), `ADMIN`, any state · **Pages:** Submission detail, Review submission · **P1**
+
+Returns a 10-minute download link. The answer is JSON rather than a redirect, so the frontend can send the
+`Authorization` header and then open the link. The link makes the browser save the file under its original name.
+
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+
+Response `200 OK`:
+
+```json
+{
+  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=def456",
+  "fileName": "skripsi-maya-chen.pdf",
+  "expiresAt": "2026-09-19T03:10:00.000Z"
+}
+```
+
+Errors: `401`, `403`, `404`.
+
+### POST /submissions/:id/submit
+
+**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail (resubmit) · **P1**
+
+Sends the submission for review. The backend:
+
+1. Checks there is at least one `DOCUMENT` file.
+2. Checks every file is really in MinIO and under 100 MB (an oversized file is deleted).
+3. Saves each file's real size and SHA-256 checksum.
+4. Changes the state to `SUBMITTED` and writes the audit log entry.
+
+Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`, with no body.
+
+Response `200 OK`: the updated Submission.
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "status": "SUBMITTED",
+  "accessPolicy": "PUBLIC",
+  "revisionNote": null,
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [
+    {
+      "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+      "kind": "DOCUMENT",
+      "fileName": "skripsi-maya-chen.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 4823190,
+      "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+      "uploadedAt": "2026-09-18T07:20:11.000Z"
+    },
+    {
+      "id": "b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15",
+      "kind": "DATASET",
+      "fileName": "climate-sessions.zip",
+      "mimeType": "application/x-zip-compressed",
+      "sizeBytes": 58211840,
+      "checksum": "1a4d7b0e3c6f9a2d5b8e1c4f7a0d3b6e9c2f5a8d1b4e7c0f3a6d9b2e5c8f1a4d",
+      "uploadedAt": "2026-09-18T07:21:40.000Z"
+    }
+  ],
+  "confirmationCode": null,
+  "createdAt": "2026-09-18T07:05:02.000Z",
+  "updatedAt": "2026-09-18T07:32:00.000Z"
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (no `DOCUMENT` file), `400 FILE_NOT_UPLOADED` (`details` lists the file ids that
+aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
+
+```json
+{
+  "error": {
+    "code": "FILE_NOT_UPLOADED",
+    "message": "Some files didn't finish uploading. Remove them and upload them again.",
+    "details": { "fileIds": ["b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15"] }
+  }
+}
+```
+
+---
+
+## Admin
+
+### GET /admin/stats
+
+**Who:** `ADMIN` · **Page:** Admin dashboard · **P1**
+
+Counts of submissions in each state. `total` is the sum of all five.
+
+Request: `GET /admin/stats`
+
+Response `200 OK`:
+
+```json
+{
+  "total": 128,
+  "byStatus": {
+    "DRAFT": 9,
+    "SUBMITTED": 14,
+    "NEED_REVISION": 6,
+    "VERIFIED": 97,
+    "REVOKED": 2
+  }
+}
+```
+
+Errors: `401`, `403`.
+
+### GET /admin/submissions
+
+**Who:** `ADMIN` · **Pages:** Submission queue, Admin dashboard ("recent submissions": `?pageSize=5`) · **P1**
+
+Paged. Drafts are never shown (the student hasn't sent them yet). Optional filters:
+- `status`: `SUBMITTED`, `NEED_REVISION`, `VERIFIED` or `REVOKED`
+- `q`: searches the title, the student's name and the NIM
+
+Request: `GET /admin/submissions?status=SUBMITTED&page=1&pageSize=20`
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+      "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+      "year": 2026,
+      "status": "SUBMITTED",
+      "accessPolicy": "PUBLIC",
+      "fileCount": 2,
+      "student": {
+        "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+        "name": "Maya Chen",
+        "studentNumber": "22/498765/PA/21456"
+      },
+      "createdAt": "2026-09-18T07:05:02.000Z",
+      "updatedAt": "2026-09-18T07:32:00.000Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 14
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (unknown status, bad page numbers), `401`, `403`.
+
+To open one submission, the admin uses `GET /submissions/:id`.
+
+### PATCH /submissions/:id/verify
+
+**Who:** `ADMIN`, state `SUBMITTED` · **Page:** Review submission · **P1**
+
+In one transaction: sets the state to `VERIFIED`, clears `revisionNote`, creates the confirmation code and writes
+the audit log entry. After the transaction, it emails the code to **the submission's student** (not the admin).
+If the email fails, the verification still stands and `emailSent` is `false`.
+
+Request: `PATCH /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/verify`, with no body.
+
+Response `200 OK`:
+
+```json
+{
+  "submission": {
+    "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+    "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+    "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+    "keywords": ["tangible interfaces", "climate data", "collaboration"],
+    "year": 2026,
+    "advisor": "Dr. Budi Santoso",
+    "status": "VERIFIED",
+    "accessPolicy": "PUBLIC",
+    "revisionNote": null,
+    "student": {
+      "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+      "name": "Maya Chen",
+      "email": "maya@mail.ugm.ac.id",
+      "studentNumber": "22/498765/PA/21456",
+      "programme": "Computer Science"
+    },
+    "files": [
+      {
+        "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+        "kind": "DOCUMENT",
+        "fileName": "skripsi-maya-chen.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 4823190,
+        "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+        "uploadedAt": "2026-09-18T07:20:11.000Z"
+      }
+    ],
+    "confirmationCode": {
+      "code": "TA-8F3K-Q7XM-2PHD",
+      "status": "ACTIVE",
+      "createdAt": "2026-09-20T02:15:44.000Z",
+      "revokedAt": null
+    },
+    "createdAt": "2026-09-18T07:05:02.000Z",
+    "updatedAt": "2026-09-20T02:15:44.000Z"
+  },
+  "emailSent": true,
+  "emailSentTo": "maya@mail.ugm.ac.id"
+}
+```
+
+Errors: `401`, `403`, `404`, `409 INVALID_STATE` (not `SUBMITTED`).
+
+**Code format:** `TA-` followed by 12 random characters in groups of 4, made with `crypto.randomInt`. The characters
+are `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, which leaves out look-alikes such as 0/O and 1/I/L.
+
+### PATCH /submissions/:id/request-revision
+
+**Who:** `ADMIN`, state `SUBMITTED` · **Page:** Review submission · **P1**
+
+Sends the submission back to the student with a note (required, 10–2000 characters). The note is saved in
+`revisionNote` and in the audit log entry's `details`.
+
+Request:
+
+```json
+{
+  "revisionNote": "The PDF is missing the signed approval page. Please upload the full version."
+}
+```
+
+Response `200 OK`: the updated Submission.
+
+```json
+{
+  "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+  "title": "Accessible Wayfinding in Complex Campus Environments",
+  "abstract": "We designed and tested indoor navigation aids for visitors with low vision.",
+  "keywords": ["accessibility", "wayfinding"],
+  "year": 2026,
+  "advisor": "Dr. Sri Hartati",
+  "status": "NEED_REVISION",
+  "accessPolicy": "INTERNAL",
+  "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "student": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "name": "Maya Chen",
+    "email": "maya@mail.ugm.ac.id",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science"
+  },
+  "files": [
+    {
+      "id": "c03a7e1b-6f28-4d95-b1c4-e8a2d7f0b913",
+      "kind": "DOCUMENT",
+      "fileName": "wayfinding-thesis.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 3120544,
+      "checksum": "4e1d8a2b7c0f5e3a9d6b1c4f7a0e3d5b8c1f4a7e0d3b6c9f2a5e8d1b4c7f0a3e",
+      "uploadedAt": "2026-08-21T03:44:10.000Z"
+    }
+  ],
+  "confirmationCode": null,
+  "createdAt": "2026-08-21T03:40:00.000Z",
+  "updatedAt": "2026-08-25T09:12:30.000Z"
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (note missing or too short), `401`, `403`, `404`, `409 INVALID_STATE`.
+
+### GET /admin/audit-logs
+
+**Who:** `ADMIN` · **Pages:** Audit log, Review submission (history of one submission) · **P2**
+
+Paged, newest first. Optional filters: `submissionId` and `action`. The actions are `STATUS_CHANGE`,
+`METADATA_EDIT`, `CODE_REVOKED` and `CODE_CHECKED`. `details` depends on the action:
+
+| `action` | `details` |
+| --- | --- |
+| `STATUS_CHANGE` | `null`, or `{ "revisionNote": "..." }` when sent back for revision |
+| `METADATA_EDIT` | `{ "changes": { "<field>": { "from": ..., "to": ... } } }` |
+| `CODE_REVOKED` | `{ "code": "...", "reason": "..." }` |
+| `CODE_CHECKED` | `{ "code": "...", "result": "VALID" or "REVOKED" }` |
+
+Request: `GET /admin/audit-logs?submissionId=5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53`
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "id": "f17a2c9e-5b3d-4e80-a6f1-9d2c7b4e0a58",
+      "action": "STATUS_CHANGE",
+      "oldStatus": "SUBMITTED",
+      "newStatus": "NEED_REVISION",
+      "details": {
+        "revisionNote": "The PDF is missing the signed approval page. Please upload the full version."
+      },
+      "actor": {
+        "id": "c4a7e9d2-1b6f-4a3e-8d50-2e9f7c1b6a04",
+        "name": "Rizky Pratama",
+        "role": "ADMIN"
+      },
+      "submission": {
+        "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+        "title": "Accessible Wayfinding in Complex Campus Environments"
+      },
+      "createdAt": "2026-08-25T09:12:30.000Z"
+    },
+    {
+      "id": "0b6e3d1f-8a24-4c97-b5e2-7f1a9c3d6e04",
+      "action": "STATUS_CHANGE",
+      "oldStatus": "DRAFT",
+      "newStatus": "SUBMITTED",
+      "details": null,
+      "actor": {
+        "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+        "name": "Maya Chen",
+        "role": "STUDENT"
+      },
+      "submission": {
+        "id": "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+        "title": "Accessible Wayfinding in Complex Campus Environments"
+      },
+      "createdAt": "2026-08-21T03:50:02.000Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 2
+}
+```
+
+Errors: `400 VALIDATION_ERROR`, `401`, `403`.
+
+---
+
+## Faculty admin
+
+### POST /verification/check
+
+**Who:** `FACULTY_ADMIN` · **Page:** Check confirmation code · **P1**
+
+Looks up a confirmation code. Before looking it up, the backend ignores case, spaces and missing dashes, so
+`ta8f3kq7xm2phd` finds `TA-8F3K-Q7XM-2PHD`. Every check of a code that exists writes a `CODE_CHECKED` audit log
+entry, which feeds the faculty dashboard history.
+
+Request:
+
+```json
+{
+  "code": "TA-8F3K-Q7XM-2PHD"
+}
+```
+
+Response `200 OK`. `result` is `VALID` or `REVOKED`:
+
+```json
+{
+  "result": "VALID",
+  "code": {
+    "code": "TA-8F3K-Q7XM-2PHD",
+    "status": "ACTIVE",
+    "issuedAt": "2026-09-20T02:15:44.000Z",
+    "revokedAt": null,
+    "revokedBy": null,
+    "revokeReason": null
+  },
+  "submission": {
+    "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+    "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+    "year": 2026,
+    "advisor": "Dr. Budi Santoso",
+    "status": "VERIFIED",
+    "student": {
+      "name": "Maya Chen",
+      "studentNumber": "22/498765/PA/21456",
+      "programme": "Computer Science"
+    },
+    "files": [
+      {
+        "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+        "kind": "DOCUMENT",
+        "fileName": "skripsi-maya-chen.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 4823190,
+        "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+        "uploadedAt": "2026-09-18T07:20:11.000Z"
+      }
+    ]
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (empty code), `401`, `403`, `404 CODE_NOT_FOUND`:
+
+```json
+{
+  "error": {
+    "code": "CODE_NOT_FOUND",
+    "message": "No artifact matches this code. Check the code and try again.",
+    "details": null
+  }
+}
+```
+
+### PATCH /verification/:code/revoke
+
+**Who:** `FACULTY_ADMIN` · **Page:** Check confirmation code · **P1**
+
+In one transaction: sets the code to `REVOKED` (with `revokedAt` and `revokedById`), sets the submission to
+`REVOKED` (which removes it from the public repository), and writes a `CODE_REVOKED` audit log entry with the
+reason. A reason is required (10–500 characters).
+
+Request: `PATCH /verification/TA-8F3K-Q7XM-2PHD/revoke`
+
+```json
+{
+  "reason": "Plagiarism confirmed by the faculty committee on 28 Oct 2026."
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "result": "REVOKED",
+  "code": {
+    "code": "TA-8F3K-Q7XM-2PHD",
+    "status": "REVOKED",
+    "issuedAt": "2026-09-20T02:15:44.000Z",
+    "revokedAt": "2026-10-30T04:05:18.000Z",
+    "revokedBy": { "id": "e9d13b7f-4c2a-4f81-b6e5-7a0c3d9e1f28", "name": "Sari Wulandari" },
+    "revokeReason": "Plagiarism confirmed by the faculty committee on 28 Oct 2026."
+  },
+  "submission": {
+    "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+    "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+    "year": 2026,
+    "advisor": "Dr. Budi Santoso",
+    "status": "REVOKED",
+    "student": {
+      "name": "Maya Chen",
+      "studentNumber": "22/498765/PA/21456",
+      "programme": "Computer Science"
+    },
+    "files": [
+      {
+        "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+        "kind": "DOCUMENT",
+        "fileName": "skripsi-maya-chen.pdf",
+        "mimeType": "application/pdf",
+        "sizeBytes": 4823190,
+        "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+        "uploadedAt": "2026-09-18T07:20:11.000Z"
+      }
+    ]
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (reason missing or too short), `401`, `403`, `404 CODE_NOT_FOUND`,
+`409 CODE_ALREADY_REVOKED`.
+
+### GET /verification/history
+
+**Who:** `FACULTY_ADMIN` · **Page:** Faculty dashboard ("recent checks") · **P2**
+
+The caller's own recent checks and revokes (the `CODE_CHECKED` and `CODE_REVOKED` audit log entries), paged and
+newest first.
+
+Request: `GET /verification/history?pageSize=10`
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    {
+      "id": "7c3e9a1d-2f64-4b8e-a0d5-c1b7e4f92a36",
+      "action": "CODE_REVOKED",
+      "code": "TA-8F3K-Q7XM-2PHD",
+      "result": "REVOKED",
+      "submission": {
+        "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+        "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+        "studentName": "Maya Chen"
+      },
+      "createdAt": "2026-10-30T04:05:18.000Z"
+    },
+    {
+      "id": "2a8d5f0b-6e17-4c39-9b4a-e3f1d8c6a075",
+      "action": "CODE_CHECKED",
+      "code": "TA-8F3K-Q7XM-2PHD",
+      "result": "VALID",
+      "submission": {
+        "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+        "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+        "studentName": "Maya Chen"
+      },
+      "createdAt": "2026-10-30T04:01:52.000Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 10,
+  "total": 2
+}
+```
+
+Errors: `401`, `403`.
+
+---
+
+## Public repository
+
+These endpoints work without a token. If a valid token is sent, the backend uses it for the visibility rules in
+[Who can see and download what](#who-can-see-and-download-what). An invalid or expired token is answered with
+`401`, not silently ignored, so the frontend knows to log out.
+
+### GET /artifacts
+
+**Who:** Public · **Page:** Public repository search · **P1**
+
+Searches verified artifacts the caller may see. Paged. Optional filters:
+- `q`: searches the title, abstract, keywords, the student's name and the advisor
+- `year`
+- `sort`: `newest` (by `verifiedAt`, the default) or `title`
+
+Request: `GET /artifacts?q=climate&year=2026&page=1&pageSize=20`
+
+Response `200 OK`: a page of Artifact objects.
+
+```json
+{
+  "items": [
+    {
+      "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+      "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+      "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+      "keywords": ["tangible interfaces", "climate data", "collaboration"],
+      "year": 2026,
+      "advisor": "Dr. Budi Santoso",
+      "accessPolicy": "PUBLIC",
+      "student": { "name": "Maya Chen", "programme": "Computer Science" },
+      "verifiedAt": "2026-09-20T02:15:44.000Z",
+      "files": [
+        {
+          "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+          "kind": "DOCUMENT",
+          "fileName": "skripsi-maya-chen.pdf",
+          "mimeType": "application/pdf",
+          "sizeBytes": 4823190,
+          "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+          "uploadedAt": "2026-09-18T07:20:11.000Z"
+        }
+      ],
+      "canDownload": true,
+      "downloadBlockedReason": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 1
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (bad year or page numbers), `401` (invalid token sent).
+
+### GET /artifacts/:id
+
+**Who:** Public · **Page:** Artifact detail · **P1**
+
+One Artifact. Answers `404` if it isn't `VERIFIED` or the caller may not see it, so its existence isn't revealed.
+
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382` (no token, for an `INTERNAL` artifact)
+
+Response `200 OK`:
+
+```json
+{
+  "id": "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+  "title": "Tangible Interfaces for Collaborative Climate Data Exploration",
+  "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
+  "keywords": ["tangible interfaces", "climate data", "collaboration"],
+  "year": 2026,
+  "advisor": "Dr. Budi Santoso",
+  "accessPolicy": "INTERNAL",
+  "student": { "name": "Maya Chen", "programme": "Computer Science" },
+  "verifiedAt": "2026-09-20T02:15:44.000Z",
+  "files": [
+    {
+      "id": "a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42",
+      "kind": "DOCUMENT",
+      "fileName": "skripsi-maya-chen.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 4823190,
+      "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
+      "uploadedAt": "2026-09-18T07:20:11.000Z"
+    }
+  ],
+  "canDownload": false,
+  "downloadBlockedReason": "LOGIN_REQUIRED"
+}
+```
+
+Errors: `401` (invalid token sent), `404 NOT_FOUND`.
+
+### GET /artifacts/:id/files/:fileId/download
+
+**Who:** Public, subject to the access policy · **Page:** Artifact detail · **P1**
+
+Returns a 10-minute download link, only if the artifact is `VERIFIED` and the access policy allows the caller.
+
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+
+Response `200 OK`:
+
+```json
+{
+  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=789ghi",
+  "fileName": "skripsi-maya-chen.pdf",
+  "expiresAt": "2026-10-30T04:20:00.000Z"
+}
+```
+
+Errors: `401 UNAUTHENTICATED` (an `INTERNAL` artifact and no token: the frontend sends the visitor to log in),
+`404 NOT_FOUND` (not verified, `PRIVATE` and not the owner or an admin, or no such file).
+
+---
+
+## Health
+
+### GET /health
+
+**Who:** Public · **Already built** in `backend/src/server.js`.
+
+Request: `GET /health`
+
+Response `200 OK`:
+
+```json
+{
+  "status": "ok",
+  "database": "ok"
+}
+```
+
+---
+
+## Open questions
+
+Davi: please answer these (agree, or change the contract) before we remove the DRAFT note.
+
+**Rules this draft had to decide**
+
+1. **Repository visibility.** A visitor can *see* an `INTERNAL` artifact's title and abstract but not download it;
+   `PRIVATE` artifacts are hidden from everyone except the owner and admins. Or should `INTERNAL` be hidden from
+   visitors entirely?
+2. **"Only VERIFIED is downloadable."** This draft applies that rule to the public repository only. The owner and
+   `ADMIN` can download files in any state, because the admin has to read a thesis before verifying it. OK?
+3. **Revoking.** Revoking a code also sets the submission to `REVOKED`, and that is final (no un-revoke, no
+   resubmit). OK?
+4. **"Admins" for `PRIVATE`.** Does that mean only `ADMIN`, or `FACULTY_ADMIN` too? This draft says only `ADMIN`.
+5. **Who checks codes.** Only `FACULTY_ADMIN` (as in the plan). The old backend also let `ADMIN` check codes.
+6. **Seeing the code in the app.** The owner and admins see the confirmation code in `GET /submissions/:id`, not
+   only in the email. OK?
+
+**Changes from the names in `docs/plan.md`**
+
+7. `POST /submissions/:id/complete` became `POST /submissions/:id/submit`, because it's also used to resubmit after
+   revision.
+8. `PATCH /submissions/:id/verify` now only verifies. Sending back for revision is a separate
+   `PATCH /submissions/:id/request-revision`.
+9. `GET /artifacts/:id/download` became `GET /artifacts/:id/files/:fileId/download`, because a submission can have
+   several files.
+10. Endpoints added that the checklist didn't list: `GET /auth/me`, `PATCH /submissions/:id`,
+    `POST /submissions/:id/files`, `DELETE /submissions/:id/files/:fileId`,
+    `GET /submissions/:id/files/:fileId/download`.
+
+**Schema and backend details**
+
+11. **Check history.** `AuditLog.submissionId` is required, so a check of a code that doesn't exist can't be
+    logged. This draft logs only checks of real codes (new action `CODE_CHECKED`). If the faculty dashboard must
+    also show failed checks, we need a new table.
+12. **Password reset** needs a new table for reset tokens (the plan already says so). That's a schema change.
+13. **File limits**: 10 files per submission, at least one `DOCUMENT`, the extension list above, and
+    100 MB = 104,857,600 bytes. OK?
+14. **Login token** lasts 8 hours with no refresh. When it expires, the next request gets `401` and the frontend
+    sends the user to log in again.
+15. **Failed emails.** If the code email fails, `emailSent` is `false`. Is a "resend code" endpoint needed for the
+    demo? It isn't in this draft.
+16. **Week 15, everything in Docker.** Presigned URLs must use an address the *browser* can reach
+    (`http://localhost:9000`), not the container name (`http://minio:9000`), because the address is part of the
+    signature. That probably means a second setting such as `MINIO_PUBLIC_URL`.
