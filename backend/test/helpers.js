@@ -10,6 +10,7 @@ require("dotenv").config({ path: path.join(backendDir, ".env"), quiet: true });
 const testUrl = new URL(process.env.DATABASE_URL);
 testUrl.pathname = "/artefak_ta_test";
 process.env.DATABASE_URL = testUrl.toString();
+process.env.MINIO_BUCKET = "ta-artifacts-test";
 
 // Creates the test database if it's missing and brings it up to the latest migration.
 execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], {
