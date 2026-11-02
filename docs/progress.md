@@ -48,6 +48,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
   - Tests: `cd backend && npm test`, on a separate database `artefak_ta_test`, so they never touch dev data.
 - Week 9: merged PR #2 (`docs/api.md`, still marked as a draft) and PR #4 (auth) into `main`. Deleted the merged branches
   `feat/auth` and `docs/api-draft` (local and GitHub). `feat/mock-api` stays for Davi.
+- Week 9: steps 9–10 on `feat/uploads` (no PR yet, waiting for Arya's review): the backend creates the MinIO bucket when
+  it starts and stops with a clear message if MinIO is down; `POST /submissions`, `POST /submissions/:id/files`,
+  `DELETE /submissions/:id/files/:fileId`, `POST /submissions/:id/submit`. Tests need `docker compose up -d`, and use a
+  separate bucket `ta-artifacts-test`. Plan and Postman guide: `docs/superpowers/plans/2026-11-03-uploads.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -59,9 +63,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): steps 9–10 on `feat/uploads`: create the MinIO bucket when the backend
-  starts, and the upload flow from `docs/api.md` (create a submission, presigned upload link, type and size check,
-  SHA-256 checksum, submit for review). Run `docker compose up -d` first.
+- **Next session starts here:** Arya reviews `feat/uploads` and tries its Postman guide, then decides on a PR. Run
+  `docker compose up -d` first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
 - Davi (frontend), from real auth: `user.name` can now be `null`, but `Sidebar.tsx`, `AppLayout.tsx` and `Avatar`

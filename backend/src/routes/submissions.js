@@ -5,7 +5,12 @@ const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
 const storage = require("../services/storage");
 const { toFile, toSubmission } = require("../presenters/submission");
-const { validateSubmission, validateFile } = require("../validators/submissions");
+const {
+  MAX_FILE_BYTES,
+  validateSubmission,
+  validateFile,
+  fileTooLarge,
+} = require("../validators/submissions");
 
 const MAX_FILES = 10;
 const EDITABLE_STATES = ["DRAFT", "NEED_REVISION"];
@@ -76,6 +81,65 @@ router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
   await storage.deleteFile(file.storageKey);
   await prisma.artifactFile.delete({ where: { id: file.id } });
   res.status(204).end();
+});
+
+router.post("/:id/submit", studentOnly, async (req, res) => {
+  const submission = await loadOwnSubmission(req);
+  requireEditable(submission);
+  const { files } = submission;
+
+  if (!files.some((file) => file.kind === "DOCUMENT")) {
+    throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
+      files: "A submission needs at least one DOCUMENT file.",
+    });
+  }
+
+  const sizes = await Promise.all(files.map((file) => storage.getFileSize(file.storageKey)));
+
+  const missing = files.filter((file, i) => sizes[i] === null);
+  if (missing.length > 0) {
+    throw new AppError(400, "FILE_NOT_UPLOADED", "Some files didn't finish uploading. Remove them and upload them again.", {
+      fileIds: missing.map((file) => file.id),
+    });
+  }
+
+  // The upload link can't limit the size, so this is the check that really counts.
+  const oversized = files.filter((file, i) => sizes[i] > MAX_FILE_BYTES);
+  if (oversized.length > 0) {
+    await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
+    await prisma.artifactFile.deleteMany({ where: { id: { in: oversized.map((file) => file.id) } } });
+    throw fileTooLarge();
+  }
+
+  const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
+
+  // The new state, the real file details and the audit log entry are saved together or not at all.
+  const [updated] = await prisma.$transaction([
+    prisma.submission.update({
+      where: { id: submission.id },
+      data: {
+        status: "SUBMITTED",
+        files: {
+          update: files.map((file, i) => ({
+            where: { id: file.id },
+            data: { sizeBytes: sizes[i], checksum: checksums[i] },
+          })),
+        },
+      },
+      include: INCLUDE_ALL,
+    }),
+    prisma.auditLog.create({
+      data: {
+        submissionId: submission.id,
+        actorId: req.user.id,
+        action: "STATUS_CHANGE",
+        oldStatus: submission.status,
+        newStatus: "SUBMITTED",
+      },
+    }),
+  ]);
+
+  res.json(toSubmission(updated));
 });
 
 module.exports = router;
