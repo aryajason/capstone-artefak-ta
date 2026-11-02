@@ -1,0 +1,81 @@
+const crypto = require("node:crypto");
+const express = require("express");
+const prisma = require("../lib/prisma");
+const { AppError } = require("../lib/errors");
+const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
+const storage = require("../services/storage");
+const { toFile, toSubmission } = require("../presenters/submission");
+const { validateSubmission, validateFile } = require("../validators/submissions");
+
+const MAX_FILES = 10;
+const EDITABLE_STATES = ["DRAFT", "NEED_REVISION"];
+const INCLUDE_ALL = { student: true, files: { orderBy: { uploadedAt: "asc" } }, code: true };
+
+const router = express.Router();
+const studentOnly = [requireAuth, requireRole("STUDENT")];
+
+// Loads the submission in the address. It must belong to the logged-in student.
+async function loadOwnSubmission(req) {
+  const submission = await prisma.submission.findUnique({
+    where: { id: req.params.id },
+    include: INCLUDE_ALL,
+  });
+  if (!submission) throw new AppError(404, "NOT_FOUND", "This submission doesn't exist.");
+  if (submission.studentId !== req.user.id) {
+    throw new AppError(403, "FORBIDDEN", "This submission belongs to another student.");
+  }
+  return submission;
+}
+
+function requireEditable(submission) {
+  if (!EDITABLE_STATES.includes(submission.status)) {
+    throw new AppError(409, "INVALID_STATE", "This can't be done while the submission is being reviewed or is finished.");
+  }
+}
+
+router.post("/", studentOnly, requireCompleteProfile, async (req, res) => {
+  const submission = await prisma.submission.create({
+    data: { ...validateSubmission(req.body), studentId: req.user.id },
+    include: INCLUDE_ALL,
+  });
+  res.status(201).json(toSubmission(submission));
+});
+
+router.post("/:id/files", studentOnly, async (req, res) => {
+  const submission = await loadOwnSubmission(req);
+  requireEditable(submission);
+  const fields = validateFile(req.body);
+  if (submission.files.length >= MAX_FILES) {
+    throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
+      files: `A submission can have at most ${MAX_FILES} files.`,
+    });
+  }
+
+  const storageKey = `submissions/${submission.id}/${crypto.randomUUID()}-${fields.fileName}`;
+  const file = await prisma.artifactFile.create({
+    data: { ...fields, storageKey, submissionId: submission.id },
+  });
+
+  res.status(201).json({
+    file: toFile(file),
+    upload: {
+      method: "PUT",
+      url: await storage.createUploadUrl(storageKey, fields.mimeType),
+      headers: { "Content-Type": fields.mimeType },
+      expiresAt: new Date(Date.now() + storage.UPLOAD_LINK_SECONDS * 1000),
+    },
+  });
+});
+
+router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
+  const submission = await loadOwnSubmission(req);
+  requireEditable(submission);
+  const file = submission.files.find((candidate) => candidate.id === req.params.fileId);
+  if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
+
+  await storage.deleteFile(file.storageKey);
+  await prisma.artifactFile.delete({ where: { id: file.id } });
+  res.status(204).end();
+});
+
+module.exports = router;
