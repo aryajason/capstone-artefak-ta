@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { mock } = require("node:test");
 const bcrypt = require("bcryptjs");
 
 const backendDir = path.join(__dirname, "..");
@@ -18,6 +19,20 @@ execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migra
 });
 
 const prisma = require("../src/lib/prisma");
+const emailService = require("../src/services/email");
+
+// A stand-in for real email: records each code instead of sending it.
+const sentCodes = [];
+let mailIsDown = false;
+
+mock.method(emailService, "sendVerificationCode", async (to, code) => {
+  if (mailIsDown) throw new Error("Mail is down (test)");
+  sentCodes.push({ to, code });
+});
+
+function mailShouldFail(value) {
+  mailIsDown = value;
+}
 
 const TEST_PASSWORD = "test-password-1";
 const testPasswordHash = bcrypt.hashSync(TEST_PASSWORD, 4); // low cost: tests make many users
@@ -31,6 +46,8 @@ async function resetDb() {
     throw new Error(`Refusing to empty "${databaseName}": its name doesn't end in _test`);
   }
   await prisma.$executeRaw`TRUNCATE "EmailVerification", "ConfirmationCode", "AuditLog", "ArtifactFile", "Submission", "User" CASCADE`;
+  sentCodes.length = 0;
+  mailIsDown = false;
 }
 
 // A verified student with a complete profile, unless the fields say otherwise.
@@ -54,4 +71,4 @@ async function createUser({ verified = true, ...fields } = {}) {
   });
 }
 
-module.exports = { prisma, resetDb, createUser, TEST_PASSWORD };
+module.exports = { prisma, resetDb, createUser, TEST_PASSWORD, sentCodes, mailShouldFail };
