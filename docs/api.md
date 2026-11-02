@@ -1,7 +1,7 @@
 # API contract
 
 > **DRAFT, needs Davi's review.** Drafted 30 Oct 2026 from the pages checklist and schema in `docs/plan.md`.
-> Nothing here is final until Davi (backend) and Arya (frontend) agree. The decisions that need an answer are
+> Nothing here is final until Arya (backend) and Davi (frontend) agree. The decisions that need an answer are
 > collected in [Open questions](#open-questions) at the end. Once agreed, remove this note; from then on the
 > frontend mock API and the real backend must both match this file exactly.
 
@@ -77,14 +77,21 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | 400 | `UNSUPPORTED_FILE_TYPE` | File extension not allowed for this kind | Shows the message |
 | 400 | `FILE_NOT_UPLOADED` | Submitting while a file never reached storage | Asks to upload the file again |
 | 400 | `INVALID_RESET_TOKEN` | Reset link is wrong, used or expired | Asks to request a new link |
+| 400 | `INVALID_VERIFICATION_CODE` | The email code is wrong or doesn't exist | Shows the message and the attempts left |
+| 400 | `VERIFICATION_CODE_EXPIRED` | The email code is more than 15 minutes old | Offers to send a new code |
 | 401 | `UNAUTHENTICATED` | No token, or the token is invalid or expired | Logs out, goes to `/login?from=<page>` |
 | 401 | `INVALID_CREDENTIALS` | Wrong email or password at login | Shows "Wrong email or password" |
 | 403 | `FORBIDDEN` | Logged in, but this role or user may not do this | Shows the 403 page |
+| 403 | `PROFILE_INCOMPLETE` | A student without a complete profile tries to upload | Goes to the profile form |
 | 404 | `NOT_FOUND` | No such item, or the caller isn't allowed to know it exists | Shows "not found" |
 | 404 | `CODE_NOT_FOUND` | A confirmation code that doesn't exist | Shows "invalid code" |
 | 409 | `INVALID_STATE` | The action isn't allowed in the submission's current state | Shows the message, reloads the data |
 | 409 | `CODE_ALREADY_REVOKED` | Revoking a code that is already revoked | Shows the message, reloads |
+| 409 | `EMAIL_ALREADY_REGISTERED` | Registering an email that already has a verified account | Offers to log in |
+| 409 | `PROFILE_LOCKED` | A student edits their profile after their first submission | Says to ask an admin |
 | 413 | `FILE_TOO_LARGE` | A file is over 100 MB | Shows the message |
+| 429 | `TOO_MANY_ATTEMPTS` | 5 wrong tries on the email code | Offers to send a new code |
+| 429 | `RESEND_TOO_SOON` | Asking for a new code within 60 seconds of the last | Shows how long to wait (`details.retryAfterSeconds`) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected | Shows the generic error state |
 
 ## All endpoints at a glance
@@ -93,6 +100,10 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | --- | --- | --- | --- | --- |
 | POST | `/auth/login` | Public | Login | P1 |
 | GET | `/auth/me` | Logged in | Every page (who is logged in, after a reload) | P1 |
+| POST | `/auth/register` | Public | Register | P1 |
+| POST | `/auth/verify-email` | Public | Enter code and choose a password | P1 |
+| POST | `/auth/resend-code` | Public | Enter code and choose a password | P1 |
+| PUT | `/auth/me/profile` | `STUDENT` | Fill in or edit profile | P1 |
 | POST | `/auth/forgot` | Public | Forgot password | P2 |
 | POST | `/auth/reset` | Public | Forgot password (from the email link) | P2 |
 | GET | `/submissions/me` | `STUDENT` | Student dashboard, My submissions | P1 |
@@ -105,6 +116,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | POST | `/submissions/:id/submit` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | GET | `/admin/stats` | `ADMIN` | Admin dashboard | P1 |
 | GET | `/admin/submissions` | `ADMIN` | Admin dashboard, Submission queue | P1 |
+| PATCH | `/admin/users/:id/profile` | `ADMIN` | Correct a student's profile | P1 |
 | PATCH | `/submissions/:id/verify` | `ADMIN` | Review submission | P1 |
 | PATCH | `/submissions/:id/request-revision` | `ADMIN` | Review submission | P1 |
 | GET | `/admin/audit-logs` | `ADMIN` | Audit log, Review submission (history) | P2 |
@@ -183,7 +195,9 @@ Separately, the owner and `ADMIN` can download a submission's files **in any sta
 
 These are the shapes that several endpoints return. The endpoint examples below use them in full.
 
-**User.** Returned by login and `/auth/me`. `studentNumber` and `programme` are `null` for non-students.
+**User.** Returned by login and `/auth/me`. `studentNumber` and `programme` are `null` for non-students. For a
+student, `name`, `studentNumber` and `programme` are `null` until the profile is filled in. `profileComplete` is
+worked out by the backend: always `true` for non-students; for students, `true` once all three fields are filled in.
 
 ```json
 {
@@ -192,7 +206,8 @@ These are the shapes that several endpoints return. The endpoint examples below 
   "name": "Maya Chen",
   "role": "STUDENT",
   "studentNumber": "22/498765/PA/21456",
-  "programme": "Computer Science"
+  "programme": "Computer Science",
+  "profileComplete": true
 }
 ```
 
@@ -331,13 +346,14 @@ Response `200 OK`:
     "name": "Maya Chen",
     "role": "STUDENT",
     "studentNumber": "22/498765/PA/21456",
-    "programme": "Computer Science"
+    "programme": "Computer Science",
+    "profileComplete": true
   }
 }
 ```
 
 Errors: `400 VALIDATION_ERROR` (email or password empty), `401 INVALID_CREDENTIALS`. The same error is used for
-"no such email" and "wrong password", so nobody can find out which emails have accounts.
+"no such email", "wrong password" and "email not verified yet" (that account has no password yet).
 
 ### GET /auth/me
 
@@ -355,12 +371,160 @@ Response `200 OK`:
     "name": "Rizky Pratama",
     "role": "ADMIN",
     "studentNumber": null,
-    "programme": null
+    "programme": null,
+    "profileComplete": true
   }
 }
 ```
 
 Errors: `401 UNAUTHENTICATED`.
+
+### POST /auth/register
+
+**Who:** Public · **Page:** Register · **P1**
+
+Starts a student account and emails a 6-digit code. It takes only the email; the password comes later, with the
+code. Only addresses ending in `@mail.ugm.ac.id` are accepted, and the role is always `STUDENT`. Any other field in
+the body is ignored. Emails are trimmed and lower-cased.
+
+- A new email answers `201` and creates an unverified account with no password.
+- An email with an unverified account answers `200` with a new code, as long as 60 seconds have passed since the
+  last one. The old code stops working.
+- If the email fails to send, the account is kept, `emailSent` is `false`, and a new code can be requested at once.
+
+Request:
+
+```json
+{
+  "email": "budi@mail.ugm.ac.id"
+}
+```
+
+Response `201 Created` (or `200 OK`):
+
+```json
+{
+  "email": "budi@mail.ugm.ac.id",
+  "emailSent": true,
+  "codeExpiresAt": "2026-11-01T08:15:00.000Z"
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (not a `@mail.ugm.ac.id` address), `409 EMAIL_ALREADY_REGISTERED` (a verified
+account has this email), `429 RESEND_TOO_SOON`:
+
+```json
+{
+  "error": {
+    "code": "RESEND_TOO_SOON",
+    "message": "Please wait before asking for a new code.",
+    "details": { "retryAfterSeconds": 42 }
+  }
+}
+```
+
+### POST /auth/verify-email
+
+**Who:** Public · **Page:** Enter code and choose a password · **P1**
+
+Checks the code. If it is right, this sets the password and activates the account, and the student can then log
+in. The code lasts 15 minutes and works once, and only its hash is stored. The password must be 8 to 72 bytes.
+A badly formatted code or an invalid password is refused without using up an attempt.
+
+Request:
+
+```json
+{
+  "email": "budi@mail.ugm.ac.id",
+  "code": "048213",
+  "password": "budi-password-1"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "message": "Your email is verified. You can log in now."
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (code isn't 6 digits, or invalid password), `400 VERIFICATION_CODE_EXPIRED`,
+`429 TOO_MANY_ATTEMPTS` (5 wrong codes; a new code resets this), and `400 INVALID_VERIFICATION_CODE`.
+`details.attemptsLeft` says how many tries remain, or `details` is `null` if the email has no active code:
+
+```json
+{
+  "error": {
+    "code": "INVALID_VERIFICATION_CODE",
+    "message": "That code isn't right.",
+    "details": { "attemptsLeft": 4 }
+  }
+}
+```
+
+### POST /auth/resend-code
+
+**Who:** Public · **Page:** Enter code and choose a password · **P1**
+
+Emails a new code to an unverified account, at most once every 60 seconds. The old code stops working and the
+count of wrong attempts starts again. The answer is the same if the email is unknown or already verified, and
+nothing is sent then.
+
+Request:
+
+```json
+{
+  "email": "budi@mail.ugm.ac.id"
+}
+```
+
+Response `202 Accepted`:
+
+```json
+{
+  "message": "If this email is waiting for verification, we've sent a new code."
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (not an email address), `429 RESEND_TOO_SOON`.
+
+### PUT /auth/me/profile
+
+**Who:** `STUDENT` · **Page:** Fill in or edit profile · **P1**
+
+Saves the student's profile. All three fields are required. A student must do this after first logging in, before
+uploading, and can repeat it until their first submission. That is the moment any of their submissions leaves
+`DRAFT`; after that only an admin can change it. The NIM format is `YY/NNNNNN/XX/NNNNN`, with any two capital
+letters for the faculty.
+
+Request:
+
+```json
+{
+  "name": "Budi Santoso",
+  "studentNumber": "22/498765/PA/21456",
+  "programme": "Computer Science"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "user": {
+    "id": "2d6f8a13-7c4e-4b91-a5d2-8e0c3f7b1a64",
+    "email": "budi@mail.ugm.ac.id",
+    "name": "Budi Santoso",
+    "role": "STUDENT",
+    "studentNumber": "22/498765/PA/21456",
+    "programme": "Computer Science",
+    "profileComplete": true
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR`, `401`, `403`, `409 PROFILE_LOCKED`.
 
 ### POST /auth/forgot
 
@@ -495,7 +659,7 @@ Response `201 Created`: the new Submission.
 ```
 
 Errors: `400 VALIDATION_ERROR` (title, year or advisor missing; year outside 2000–2100; unknown access policy),
-`401`, `403`.
+`401`, `403`, `403 PROFILE_INCOMPLETE` (the student hasn't filled in their profile).
 
 ### GET /submissions/:id
 
@@ -820,6 +984,41 @@ Response `200 OK`:
 Errors: `400 VALIDATION_ERROR` (unknown status, bad page numbers), `401`, `403`.
 
 To open one submission, the admin uses `GET /submissions/:id`.
+
+### PATCH /admin/users/:id/profile
+
+**Who:** `ADMIN` · **Page:** Correct a student's profile · **P1**
+
+Corrects a student's name, NIM or programme, at any time. Send only the fields that change, with the same format
+rules as `PUT /auth/me/profile`. A field can't be emptied. This isn't in the audit log, because every audit log
+entry must belong to a submission.
+
+Request: `PATCH /admin/users/7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11/profile`
+
+```json
+{
+  "studentNumber": "22/498766/PA/21456"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "user": {
+    "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
+    "email": "maya@mail.ugm.ac.id",
+    "name": "Maya Chen",
+    "role": "STUDENT",
+    "studentNumber": "22/498766/PA/21456",
+    "programme": "Computer Science",
+    "profileComplete": true
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR` (empty body, an empty field or a bad NIM), `401`, `403`, `404 NOT_FOUND` (no such
+user, or the user isn't a student).
 
 ### PATCH /submissions/:id/verify
 
@@ -1361,3 +1560,11 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 16. **Week 15, everything in Docker.** Presigned URLs must use an address the *browser* can reach
     (`http://localhost:9000`), not the container name (`http://minio:9000`), because the address is part of the
     signature. That probably means a second setting such as `MINIO_PUBLIC_URL`.
+
+**Registration and profile**
+
+17. **Duplicate emails.** `POST /auth/register` answers `409` for a verified email, which reveals that it has an
+    account. Login and forgot-password avoid revealing this. OK for a campus-only system?
+18. **Resending.** A new code at most every 60 seconds, because each one gives 5 more guesses. OK?
+19. **Locking the profile.** "First submission" means the first time a submission leaves `DRAFT`, so a student with
+    only a draft can still fix a typo. OK?

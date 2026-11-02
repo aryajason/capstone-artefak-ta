@@ -33,6 +33,19 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: `docs/api.md` is up for review in PR #2 (open, not merged).
 - Week 9: roles changed: Arya now owns `backend/` and Davi owns `frontend/`. Mock API work stopped before any code
   was written; its plan is on branch `feat/mock-api` (not merged) for Davi to use or drop.
+- Week 9: Tasks 1–3 of the auth plan (`docs/superpowers/plans/2026-11-01-auth.md`) on branch `feat/auth` (no PR yet):
+  the contract now has registration, email verification and profile (29 endpoints, 19 open questions); migration for
+  optional passwords and email verification; shared error format; backend tests on a separate test database; bcrypt
+  passwords; `POST /auth/login`; the seed with 3 test users. 29 backend tests pass.
+- Week 9: Tasks 4–7 of the auth plan on `feat/auth` (no PR yet, waiting for Arya's review): `GET /auth/me`; middleware
+  for later features (`requireAuth`, `requireRole`, `requireCompleteProfile` in `backend/src/middleware/auth.js`);
+  `POST /auth/register`, `/auth/verify-email`, `/auth/resend-code`; `PUT /auth/me/profile`;
+  `PATCH /admin/users/:id/profile`. Every row of the plan's Postman guide was run against the real server, Mailpit and
+  the dev database. A whole-branch review found 6 problems, now fixed with tests: emails and profile text that could
+  crash the server or answer 500, and a way to overwrite a verified account's password.
+  - Test users (`cd backend && npx prisma db seed`, development only): `maya@mail.ugm.ac.id` / `maya-password-123`
+    (STUDENT), `rizky@ugm.ac.id` / `rizky-password-123` (ADMIN), `sari@ugm.ac.id` / `sari-password-123` (FACULTY_ADMIN).
+  - Tests: `cd backend && npm test`, on a separate database `artefak_ta_test`, so they never touch dev data.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -44,9 +57,22 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Davi reviews `docs/api.md` (PR #2) and answers its open questions.
-- Arya (backend): login (bcrypt + JWT) on top of the backend shell, following `docs/api.md`.
+- **Next session starts here:** Arya reviews `feat/auth` and tries the Postman guide in
+  `docs/superpowers/plans/2026-11-01-auth.md`. Merge PR #2 before opening any PR from this branch.
+- Davi reviews `docs/api.md` and answers its open questions. PR #2 doesn't have the new registration flow or questions
+  17–19; those are on `feat/auth`.
+- Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
+- Davi (frontend), from real auth: `user.name` can now be `null`, but `Sidebar.tsx`, `AppLayout.tsx` and `Avatar`
+  assume it's text. `User` gains `profileComplete`; students with `false` go to a profile form.
+- Davi (frontend): new pages not in the pages checklist: register (email only), enter code and choose a password (with
+  resend), fill in or edit profile, and an admin form to correct a student's profile. Add them to the group's shared
+  plan doc as new scope.
 - Arya (backend): create the MinIO bucket (`MINIO_BUCKET`) on startup if it doesn't exist; nothing creates it yet.
+- Arya (backend), when building submissions: attach `requireCompleteProfile` to `POST /submissions`. Also make the
+  profile lock safe against a submit at the same moment: `PUT /auth/me/profile` checks the lock and then saves in two
+  steps, so a submit between them lets the edit through. It can't be fixed properly until the submit route exists.
+- Arya (backend), later: resends and registration hash a new code before checking the 60-second wait, so a refused
+  request still costs some CPU. Worth doing along with rate limits, which aren't built.
 - Davi (frontend): decide whether to use the mock API plan on `feat/mock-api`
   (`docs/superpowers/plans/2026-11-01-mock-api.md`) or do Step 5 another way. Pages can be built after that.
 - Davi (frontend), when the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` +

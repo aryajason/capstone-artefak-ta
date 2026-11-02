@@ -37,6 +37,7 @@ This replaces the Davi and Arya split in `docs/plan.md`.
 - Never commit `.env`. Only `.env.example` goes to GitHub.
 - Work in small steps on a feature branch. Plan first, then code.
 - I'm new to web development: explain what you changed and why, in plain words.
+- This is a one-semester class project for a demo, not a production system. Prefer the simplest solution that works. Handle only the errors a user could realistically hit during the demo. Write a few tests for the main success path and the important 401/403 cases, not every edge case. Skip race conditions, rate limits and rare input problems unless I ask. Don't add features, endpoints or checks I didn't ask for; ask first. Keep plans and reports short.
 
 ## Commands
 - Start everything: `docker compose up`
@@ -44,3 +45,5 @@ This replaces the Davi and Arya split in `docs/plan.md`.
 - Backend dev server: `cd backend && npm run dev`
 - Database migration: `cd backend && npx prisma migrate dev`
 - View data: `cd backend && npx prisma studio`
+- Backend tests: `cd backend && npm test`
+- Test users: `cd backend && npx prisma db seed`
