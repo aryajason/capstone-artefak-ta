@@ -25,15 +25,19 @@ async function newCode() {
   return { code, fields };
 }
 
+// Another request can change lastSentAt at the same moment, so it may be empty or already past the
+// 60 seconds. The wait is always at least 1 second.
 function resendTooSoon(lastSentAt) {
-  const waitMs = lastSentAt.getTime() + RESEND_COOLDOWN_MS - Date.now();
+  const sentAt = lastSentAt ?? new Date();
+  const waitMs = sentAt.getTime() + RESEND_COOLDOWN_MS - Date.now();
   return new AppError(429, "RESEND_TOO_SOON", "Please wait before asking for a new code.", {
-    retryAfterSeconds: Math.ceil(waitMs / 1000),
+    retryAfterSeconds: Math.max(Math.ceil(waitMs / 1000), 1),
   });
 }
 
 // Replaces the user's code, unless the last one went out under 60 seconds ago. The time check and
-// the change are one database step, so two requests at once can't both get through.
+// the change are one database step, so two requests at once can't both get through. It never adds
+// a row: if the row is gone, the account was verified a moment ago and must not get a new code.
 async function createCode(userId) {
   const { code, fields } = await newCode();
   const { count } = await prisma.emailVerification.updateMany({
@@ -46,8 +50,7 @@ async function createCode(userId) {
 
   if (count === 0) {
     const existing = await prisma.emailVerification.findUnique({ where: { userId } });
-    if (existing) throw resendTooSoon(existing.lastSentAt);
-    await prisma.emailVerification.create({ data: { userId, ...fields } });
+    throw resendTooSoon(existing?.lastSentAt);
   }
   return { code, expiresAt: fields.expiresAt };
 }
@@ -58,7 +61,7 @@ async function sendCode(user, code) {
     await emailService.sendVerificationCode(user.email, code);
     return true;
   } catch (err) {
-    console.error("Could not send the verification code:", err.message);
+    console.error("Could not send the verification code:", err.message || err.code);
     await prisma.emailVerification.updateMany({ where: { userId: user.id }, data: { lastSentAt: null } });
     return false;
   }
@@ -131,16 +134,17 @@ async function checkCode(email, code) {
 async function activateAccount(row, password) {
   const passwordHash = await passwordService.hashPassword(password);
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.emailVerification.deleteMany({
+    const deleted = await tx.emailVerification.deleteMany({
       where: { id: row.id, codeHash: row.codeHash },
     });
-    if (count === 0) {
-      throw new AppError(400, "INVALID_VERIFICATION_CODE", "That code isn't right.");
-    }
-    await tx.user.update({
-      where: { id: row.userId },
+    // Only an unverified account can get a password here, so this can never replace a real one.
+    const activated = await tx.user.updateMany({
+      where: { id: row.userId, emailVerifiedAt: null },
       data: { passwordHash, emailVerifiedAt: new Date() },
     });
+    if (deleted.count === 0 || activated.count === 0) {
+      throw new AppError(400, "INVALID_VERIFICATION_CODE", "That code isn't right.");
+    }
   });
 }
 
@@ -157,6 +161,7 @@ module.exports = {
   MAX_WRONG_ATTEMPTS,
   RESEND_COOLDOWN_MS,
   generateCode,
+  resendTooSoon,
   createCode,
   register,
   checkCode,

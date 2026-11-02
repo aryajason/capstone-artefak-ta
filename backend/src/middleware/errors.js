@@ -13,8 +13,8 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  // Express itself rejected the request, e.g. the JSON in the body is broken.
-  if (err.expose && err.status < 500) {
+  // Express itself rejected the request, e.g. broken JSON in the body or a badly encoded address.
+  if (err.status >= 400 && err.status < 500) {
     return res.status(400).json({
       error: { code: "VALIDATION_ERROR", message: "The request couldn't be read.", details: null },
     });

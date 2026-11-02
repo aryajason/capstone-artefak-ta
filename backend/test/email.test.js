@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const net = require("node:net");
 const { sendVerificationCode } = require("../src/services/email");
-const { generateCode } = require("../src/services/verification");
+const { generateCode, resendTooSoon } = require("../src/services/verification");
 
 test("generateCode gives 6 digits and keeps leading zeros", () => {
   const spy = mock.method(crypto, "randomInt", () => 7421);
@@ -16,6 +16,15 @@ test("generateCode gives different 6-digit codes from a secure source", () => {
   const codes = new Set(Array.from({ length: 50 }, generateCode));
   for (const code of codes) assert.match(code, /^\d{6}$/);
   assert.ok(codes.size > 1);
+});
+
+test("the wait is always at least 1 second, even if the cooldown has just ended", () => {
+  const justEnded = new Date(Date.now() - 61000);
+  assert.equal(resendTooSoon(justEnded).details.retryAfterSeconds, 1);
+});
+
+test("the wait is a full 60 seconds if the last send time was just cleared", () => {
+  assert.equal(resendTooSoon(null).details.retryAfterSeconds, 60);
 });
 
 test("sendVerificationCode gives up instead of hanging when mail is down", async () => {

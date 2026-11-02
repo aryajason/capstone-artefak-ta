@@ -104,16 +104,48 @@ test("garbage emails give 400, not 500", async () => {
   }
 });
 
-test("a NUL character in the email gives 400 at login and resend too", async () => {
-  const email = "bu\u0000di@mail.ugm.ac.id";
-  const login = await request(app).post("/auth/login").send({ email, password: "any-password-1" });
-  const resend = await request(app).post("/auth/resend-code").send({ email });
-  const verify = await request(app)
-    .post("/auth/verify-email")
-    .send({ email, code: "123456", password: "any-password-1" });
-  assert.equal(login.status, 400);
-  assert.equal(resend.status, 400);
-  assert.equal(verify.status, 400);
+test("text the database can't store in the email gives 400 at every route", async () => {
+  for (const email of ["bu\u0000di@mail.ugm.ac.id", "bu\ud800di@mail.ugm.ac.id"]) {
+    const reg = await register({ email });
+    const login = await request(app).post("/auth/login").send({ email, password: "any-password-1" });
+    const resend = await request(app).post("/auth/resend-code").send({ email });
+    const verify = await request(app)
+      .post("/auth/verify-email")
+      .send({ email, code: "123456", password: "any-password-1" });
+    assert.equal(reg.status, 400);
+    assert.equal(login.status, 400);
+    assert.equal(resend.status, 400);
+    assert.equal(verify.status, 400);
+  }
+});
+
+test("characters that split an address give 400, so the code can't reach another mailbox", async () => {
+  for (const email of [
+    "a,b@mail.ugm.ac.id",
+    "a;b@mail.ugm.ac.id",
+    "rizky<attacker@mail.ugm.ac.id",
+    "(note)a@mail.ugm.ac.id",
+    "\"a\"@mail.ugm.ac.id",
+    "a:b@mail.ugm.ac.id",
+  ]) {
+    const res = await register({ email });
+    assert.equal(res.status, 400, email);
+  }
+  assert.equal(sentCodes.length, 0);
+});
+
+test("an email over 254 characters gives 400; 254 passes", async () => {
+  const domain = "@mail.ugm.ac.id"; // 15 characters
+  assert.equal((await register({ email: `${"a".repeat(240)}${domain}` })).status, 400);
+  assert.equal((await register({ email: `${"a".repeat(10000)}${domain}` })).status, 400);
+  assert.equal((await register({ email: `${"a".repeat(239)}${domain}` })).status, 201);
+});
+
+test("a very long email at login is just a wrong login", async () => {
+  const res = await request(app)
+    .post("/auth/login")
+    .send({ email: `${"a".repeat(10000)}@mail.ugm.ac.id`, password: "any-password-1" });
+  assert.equal(res.status, 401);
 });
 
 test("a verified duplicate gives 409 EMAIL_ALREADY_REGISTERED", async () => {

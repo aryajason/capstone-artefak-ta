@@ -202,6 +202,26 @@ test("garbage values give 400, not 500", async () => {
   assert.equal(res.status, 400);
 });
 
+test("a broken Unicode character in a field gives 400, not 500", async () => {
+  const student = await createUser();
+  const admin = await createUser({ role: "ADMIN" });
+
+  const own = await putProfile(student, { ...PROFILE, name: "Bu\ud800di" });
+  const byAdmin = await patchProfile(admin, student.id, { programme: "Computer\ud800Science" });
+
+  assert.equal(own.status, 400);
+  assert.deepEqual(Object.keys(own.body.error.details), ["name"]);
+  assert.equal(byAdmin.status, 400);
+  assert.deepEqual(Object.keys(byAdmin.body.error.details), ["programme"]);
+});
+
+test("a badly encoded id in the address gives 400, not 500", async () => {
+  const admin = await createUser({ role: "ADMIN" });
+  const res = await patchProfile(admin, "%E0%A4%A", { name: "Budi" });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+});
+
 test("{ role: 'ADMIN', email: 'x@y.z' } in the body is ignored", async () => {
   const student = await createUser();
 

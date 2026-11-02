@@ -1,8 +1,9 @@
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
-const { prisma, resetDb, createUser, sentCodes, mailShouldFail } = require("./helpers");
+const { prisma, resetDb, createUser, TEST_PASSWORD, sentCodes, mailShouldFail } = require("./helpers");
 const app = require("../src/app");
+const passwordService = require("../src/services/password");
 
 const EMAIL = "budi@mail.ugm.ac.id";
 const PASSWORD = "budi-password-1";
@@ -301,8 +302,31 @@ test("after a failed send, resend works at once", async () => {
   assert.equal((await verify(sentCodes[0].code)).status, 200);
 });
 
-test("resend works for an unverified account that has no code row", async () => {
-  await createUser({ email: EMAIL, verified: false });
-  assert.equal((await resend()).status, 202);
-  assert.equal((await verify(sentCodes[0].code)).status, 200);
+test("a resend never makes a code row, so one can't appear after the account is verified", async () => {
+  const user = await createUser({ email: EMAIL, verified: false });
+
+  const res = await resend();
+
+  assert.equal(res.status, 429);
+  assert.equal(res.body.error.details.retryAfterSeconds, 60);
+  assert.equal(await prisma.emailVerification.count({ where: { userId: user.id } }), 0);
+  assert.equal(sentCodes.length, 0);
+});
+
+test("a code left on a verified account can't replace its password", async () => {
+  const user = await createUser({ email: EMAIL });
+  await prisma.emailVerification.create({
+    data: {
+      userId: user.id,
+      codeHash: await passwordService.hashPassword("123456"),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  });
+
+  const res = await verify("123456", "takeover-password-1");
+
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "INVALID_VERIFICATION_CODE");
+  assert.equal((await login("takeover-password-1")).status, 401);
+  assert.equal((await login(TEST_PASSWORD)).status, 200);
 });
