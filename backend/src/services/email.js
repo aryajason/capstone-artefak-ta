@@ -38,4 +38,17 @@ async function sendConfirmationCode(to, code, title) {
   });
 }
 
-module.exports = { sendVerificationCode, sendConfirmationCode };
+async function sendPasswordResetCode(to, code) {
+  await createTransport().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: "Your Artefak TA password reset code",
+    text: [
+      `Your code to reset your password is ${code}.`,
+      "It lasts 15 minutes.",
+      "If you didn't ask to reset your password, you can ignore this email.",
+    ].join("\n\n"),
+  });
+}
+
+module.exports = { sendVerificationCode, sendConfirmationCode, sendPasswordResetCode };

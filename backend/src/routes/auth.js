@@ -70,4 +70,17 @@ router.post("/resend-code", async (req, res) => {
   res.status(202).json({ message: "If this email is waiting for verification, we've sent a new code." });
 });
 
+router.post("/forgot", async (req, res) => {
+  const { email } = validateEmail(req.body);
+  await verification.sendResetCode(email);
+  res.status(202).json({ message: "If this email has an account, we've sent a code to reset the password." });
+});
+
+router.post("/reset", async (req, res) => {
+  const { email, code, password } = validateVerification(req.body, "newPassword");
+  const row = await verification.checkCode(email, code);
+  await verification.resetPassword(row, password);
+  res.json({ message: "Your password has been changed. You can log in now." });
+});
+
 module.exports = router;
