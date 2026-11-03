@@ -4,11 +4,12 @@ const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
 const storage = require("../services/storage");
-const { toFile, toSubmission } = require("../presenters/submission");
+const { toFile, toSubmission, toSubmissionSummary } = require("../presenters/submission");
 const {
   MAX_FILE_BYTES,
   validateSubmission,
   validateFile,
+  validateListFilters,
   fileTooLarge,
 } = require("../validators/submissions");
 
@@ -19,16 +20,26 @@ const INCLUDE_ALL = { student: true, files: { orderBy: { uploadedAt: "asc" } }, 
 const router = express.Router();
 const studentOnly = [requireAuth, requireRole("STUDENT")];
 
-// Loads the submission in the address. It must belong to the logged-in student.
-async function loadOwnSubmission(req) {
+// Loads the submission in the address, with everything toSubmission needs.
+async function loadSubmission(req) {
   const submission = await prisma.submission.findUnique({
     where: { id: req.params.id },
     include: INCLUDE_ALL,
   });
   if (!submission) throw new AppError(404, "NOT_FOUND", "This submission doesn't exist.");
+  return submission;
+}
+
+function requireOwner(req, submission) {
   if (submission.studentId !== req.user.id) {
     throw new AppError(403, "FORBIDDEN", "This submission belongs to another student.");
   }
+}
+
+// Loads the submission in the address. It must belong to the logged-in student.
+async function loadOwnSubmission(req) {
+  const submission = await loadSubmission(req);
+  requireOwner(req, submission);
   return submission;
 }
 
@@ -37,6 +48,28 @@ function requireEditable(submission) {
     throw new AppError(409, "INVALID_STATE", "This can't be done while the submission is being reviewed or is finished.");
   }
 }
+
+// Before "/:id", or Express would read "me" as an id.
+router.get("/me", studentOnly, async (req, res) => {
+  const { status, q } = validateListFilters(req.query);
+  const submissions = await prisma.submission.findMany({
+    where: {
+      studentId: req.user.id,
+      ...(status && { status }),
+      ...(q && { title: { contains: q, mode: "insensitive" } }),
+    },
+    include: { _count: { select: { files: true } } },
+    orderBy: { updatedAt: "desc" },
+  });
+  res.json({ items: submissions.map(toSubmissionSummary) });
+});
+
+// The owner or an admin. An admin reads it to review it.
+router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  const submission = await loadSubmission(req);
+  if (req.user.role === "STUDENT") requireOwner(req, submission);
+  res.json(toSubmission(submission));
+});
 
 router.post("/", studentOnly, requireCompleteProfile, async (req, res) => {
   const submission = await prisma.submission.create({
