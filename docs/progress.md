@@ -69,19 +69,25 @@ Update this at the end of every Claude Code session: what got done, what's next,
   `GET /submissions/:id/files/:fileId/download` (owner or admin, any state). Keywords match only whole. 175 backend
   tests pass; the Postman guide was run against the dev server. Plan and guide:
   `docs/superpowers/plans/2026-11-03-repository.md`.
+- Week 9: merged into `main`; `feat/stats-demo-seed` is deleted. `GET /admin/stats`, and `npx prisma db seed` now also adds
+  demo data: 4 demo students (password `demo-password-123`) and 11 submissions in every state, with real files in
+  MinIO, codes and audit history. Rerunning it resets only the demo submissions. 178 backend tests pass. Demo logins,
+  codes to try and the guide: `docs/superpowers/plans/2026-11-03-stats-demo-seed.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
 2. `docker compose up -d`
-3. `cd backend && npm install && npx prisma migrate dev && npm run dev`
+3. `cd backend && npm install && npx prisma migrate dev && npx prisma db seed && npm run dev` (the seed adds the test
+   users and the demo data, and needs step 2's Docker running)
 4. Open http://localhost:3000/health; it should say `{"status":"ok","database":"ok"}`
 5. In a second terminal: `cd frontend && npm install && npm run dev`
 6. Open http://localhost:5173; it redirects to `/login`. Pick a fake user under "Log in as a fake user", then use
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): pick the next backend step after step 14. Run `docker compose up -d`
-  first.
+- **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: password reset,
+  which needs a migration; P2 audit logs and verification history).
+  Run `docker compose up -d` first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
 - Davi (frontend), from real auth: `user.name` can now be `null`, but `Sidebar.tsx`, `AppLayout.tsx` and `Avatar`

@@ -1,0 +1,203 @@
+// Demo data for `npx prisma db seed`: students and submissions in every state, so the demo looks real.
+// Every id is fixed, so running the seed again replaces these submissions and leaves all others alone.
+
+const DEMO_PASSWORD = "demo-password-123"; // for local development only
+
+const MAYA = "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11"; // the test user from seed.js
+const DIMAS = "0d3f6a91-7c2e-4b58-9a14-5e8b2c7f1a01";
+const NADIA = "1a8c4e27-3b9d-4f61-8e05-6c2a9d4b7f02";
+const FAJAR = "2b5e9c13-8d4a-4a7f-b316-7d1e3f6a9c03";
+const LARAS = "3c7a2d58-9e1b-4c83-a427-8f2b5e1d6a04";
+
+const demoStudents = [
+  {
+    id: DIMAS,
+    email: "dimas@mail.ugm.ac.id",
+    name: "Dimas Saputra",
+    studentNumber: "21/481234/PA/20871",
+    programme: "Computer Science",
+  },
+  {
+    id: NADIA,
+    email: "nadia@mail.ugm.ac.id",
+    name: "Nadia Putri",
+    studentNumber: "22/493310/PA/21302",
+    programme: "Electronics and Instrumentation",
+  },
+  {
+    id: FAJAR,
+    email: "fajar@mail.ugm.ac.id",
+    name: "Fajar Nugroho",
+    studentNumber: "21/476650/PA/20644",
+    programme: "Electronics and Instrumentation",
+  },
+  {
+    id: LARAS,
+    email: "laras@mail.ugm.ac.id",
+    name: "Laras Wibowo",
+    studentNumber: "22/497021/PA/21388",
+    programme: "Computer Science",
+  },
+];
+
+// Every file is one of the two samples in demo-files/, under its own name.
+const pdf = (fileName) => ({ kind: "DOCUMENT", sample: "sample-thesis.pdf", mimeType: "application/pdf", fileName });
+const csv = (fileName) => ({ kind: "DATASET", sample: "sample-data.csv", mimeType: "text/csv", fileName });
+
+// createdAt is when the draft was made. The seed adds the rest of the history from the state:
+// submitted 1 day later, reviewed 3 days later, revoked 10 days later.
+const demoSubmissions = [
+  {
+    id: "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
+    studentId: MAYA,
+    title: "Tangible Interfaces for Collaborative Climate Data Exploration",
+    abstract: "This thesis studies how tangible interfaces help small groups explore climate data together.",
+    keywords: ["tangible interfaces", "climate data", "collaboration"],
+    year: 2026,
+    advisor: "Dr. Budi Santoso",
+    accessPolicy: "PUBLIC",
+    status: "VERIFIED",
+    code: "TA-8F3K-Q7XM-2PHD",
+    createdAt: "2026-09-17T07:05:02.000Z",
+    files: [pdf("skripsi-maya-chen.pdf")],
+  },
+  {
+    id: "5d8e2b7c-3a19-4f6e-9b02-c74a1e6d8f53",
+    studentId: MAYA,
+    title: "Accessible Wayfinding in Complex Campus Environments",
+    abstract: "We designed and tested indoor navigation aids for visitors with low vision.",
+    keywords: ["accessibility", "wayfinding"],
+    year: 2026,
+    advisor: "Dr. Sri Hartati",
+    accessPolicy: "INTERNAL",
+    status: "NEED_REVISION",
+    revisionNote: "The PDF is missing the signed approval page. Please upload the full version.",
+    createdAt: "2026-08-21T03:40:00.000Z",
+    files: [pdf("wayfinding-thesis.pdf"), csv("wayfinding-study-times.csv")],
+  },
+  {
+    id: "4d1b7e30-6a2c-4f95-8b17-9c3e5a2d8b05",
+    studentId: DIMAS,
+    title: "Federated Learning for Crop Disease Detection on Low-Power Devices",
+    abstract: "Trains a leaf disease classifier across farmers' phones without collecting their photos.",
+    keywords: ["federated learning", "agriculture", "edge devices"],
+    year: 2026,
+    advisor: "Dr. Andi Kurniawan",
+    accessPolicy: "INTERNAL",
+    status: "DRAFT",
+    createdAt: "2026-10-27T02:10:00.000Z",
+    files: [],
+  },
+  {
+    id: "5e2c8f41-7b3d-4a06-9c28-0d4f6b3e9c06",
+    studentId: LARAS,
+    title: "A Usability Study of Indonesian Government Mobile Apps",
+    abstract: "Compares task success and satisfaction across five public service apps with 40 participants.",
+    keywords: ["usability", "e-government", "mobile apps"],
+    year: 2026,
+    advisor: "Dr. Wening Lestari",
+    accessPolicy: "PUBLIC",
+    status: "DRAFT",
+    createdAt: "2026-10-30T08:25:00.000Z",
+    files: [pdf("usability-gov-apps-draft.pdf")],
+  },
+  {
+    id: "6f3d9a52-8c4e-4b17-ad39-1e5a7c4f0d07",
+    studentId: NADIA,
+    title: "Low-Cost LoRa Sensor Network for River Water Quality Monitoring",
+    abstract: "Builds and field-tests solar-powered pH and turbidity sensors along the Code river.",
+    keywords: ["LoRa", "IoT", "water quality"],
+    year: 2026,
+    advisor: "Dr. Andi Kurniawan",
+    accessPolicy: "PUBLIC",
+    status: "SUBMITTED",
+    createdAt: "2026-10-20T04:00:00.000Z",
+    files: [pdf("lora-river-monitoring.pdf"), csv("river-sensor-readings.csv")],
+  },
+  {
+    id: "7a4e0b63-9d5f-4c28-be4a-2f6b8d5a1e08",
+    studentId: FAJAR,
+    title: "FPGA-Based Real-Time Audio Noise Reduction",
+    abstract: "Implements spectral subtraction on a low-cost FPGA with under 5 ms of delay.",
+    keywords: ["FPGA", "signal processing", "audio"],
+    year: 2026,
+    advisor: "Dr. Budi Santoso",
+    accessPolicy: "INTERNAL",
+    status: "SUBMITTED",
+    createdAt: "2026-10-24T06:30:00.000Z",
+    files: [pdf("fpga-noise-reduction.pdf")],
+  },
+  {
+    id: "8b5f1c74-0e6a-4d39-8f5b-3a7c9e6b2f09",
+    studentId: DIMAS,
+    title: "Detecting Hoaxes in Indonesian Tweets with IndoBERT",
+    abstract: "Fine-tunes IndoBERT on 12,000 labelled tweets and compares it with classic classifiers.",
+    keywords: ["NLP", "hoax detection", "IndoBERT"],
+    year: 2025,
+    advisor: "Dr. Wening Lestari",
+    accessPolicy: "PUBLIC",
+    status: "NEED_REVISION",
+    revisionNote: "Chapter 4 is missing the evaluation table. Please add it and upload the full PDF again.",
+    createdAt: "2026-09-29T05:15:00.000Z",
+    files: [pdf("indobert-hoax-detection.pdf")],
+  },
+  {
+    id: "9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10",
+    studentId: LARAS,
+    title: "Gamified Learning App for Javanese Script",
+    abstract: "A mobile game that teaches Aksara Jawa, tested with 60 junior high school students.",
+    keywords: ["gamification", "education", "Javanese script"],
+    year: 2025,
+    advisor: "Dr. Sri Hartati",
+    accessPolicy: "INTERNAL",
+    status: "VERIFIED",
+    code: "TA-4JRW-9KCZ-T6NB",
+    createdAt: "2026-08-04T03:00:00.000Z",
+    files: [pdf("aksara-jawa-game.pdf")],
+  },
+  {
+    id: "0d7b3e96-2a8c-4f5b-8b7d-5c9e1a8d4b11",
+    studentId: NADIA,
+    title: "Indoor Positioning with Bluetooth Low Energy Beacons",
+    abstract: "Locates people inside a hospital to within 2 metres, built with an industry partner.",
+    keywords: ["indoor positioning", "BLE", "localisation"],
+    year: 2025,
+    advisor: "Dr. Budi Santoso",
+    accessPolicy: "PRIVATE",
+    status: "VERIFIED",
+    code: "TA-7HPQ-3MVA-X5EY",
+    createdAt: "2026-07-14T02:45:00.000Z",
+    files: [pdf("ble-indoor-positioning.pdf"), csv("beacon-signal-log.csv")],
+  },
+  {
+    id: "1e8c4fa7-3b9d-4a6c-9c8e-6d0f2b9e5c12",
+    studentId: FAJAR,
+    title: "Low-Altitude Drone Photogrammetry for Mapping Volcanic Deposits",
+    abstract: "Maps fresh deposits on the slopes of Merapi from 3D models built from drone photos.",
+    keywords: ["drones", "photogrammetry", "volcanology"],
+    year: 2026,
+    advisor: "Dr. Andi Kurniawan",
+    accessPolicy: "PUBLIC",
+    status: "VERIFIED",
+    code: "TA-5DGS-8TBN-2WKR",
+    createdAt: "2026-09-08T01:20:00.000Z",
+    files: [pdf("drone-photogrammetry-merapi.pdf"), csv("survey-flight-log.csv")],
+  },
+  {
+    id: "2f9d5ab8-4cae-4b7d-8d9f-7e1a3caf6d13",
+    studentId: DIMAS,
+    title: "Automated Essay Scoring for Indonesian High School Exams",
+    abstract: "Scores Bahasa Indonesia essays with a fine-tuned language model and compares it with teachers.",
+    keywords: ["essay scoring", "NLP", "education"],
+    year: 2025,
+    advisor: "Dr. Wening Lestari",
+    accessPolicy: "PUBLIC",
+    status: "REVOKED",
+    code: "TA-9QZE-4HFM-7CPV",
+    revokeReason: "Large parts of chapter 2 match an earlier thesis. Confirmed by the faculty committee.",
+    createdAt: "2026-06-02T04:10:00.000Z",
+    files: [pdf("automated-essay-scoring.pdf")],
+  },
+];
+
+module.exports = { DEMO_PASSWORD, demoStudents, demoSubmissions };
