@@ -1560,6 +1560,8 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 16. **Week 15, everything in Docker.** Presigned URLs must use an address the *browser* can reach
     (`http://localhost:9000`), not the container name (`http://minio:9000`), because the address is part of the
     signature. That probably means a second setting such as `MINIO_PUBLIC_URL`.
+    **Resolved (step 19):** links are signed for `MINIO_PUBLIC_URL`, which `docker-compose.yml` sets to
+    `http://localhost:9000`.
 
 **Registration and profile**
 

@@ -34,4 +34,56 @@ Notes:
 
 ## Run everything on your own computer
 
-See "How to run (fresh clone)" in [docs/progress.md](docs/progress.md).
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, and Node.js for the frontend.
+
+1. Start the backend and its services with one command:
+
+   ```sh
+   cp .env.example .env
+   docker compose up --build
+   ```
+
+   This starts the database, file storage (MinIO), the mail inbox (Mailpit) and the backend. The backend sets up
+   the database and adds the test users and demo data by itself. It's ready when the log says
+   `Backend running on http://localhost:3000`.
+
+2. In a second terminal, start the frontend:
+
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+| What | Where |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| Backend health check | http://localhost:3000/health |
+| Emails (Mailpit) | http://localhost:8025 |
+| Files (MinIO console) | http://localhost:9001 |
+
+Demo logins and confirmation codes to try are in
+[docs/superpowers/plans/2026-11-03-stats-demo-seed.md](docs/superpowers/plans/2026-11-03-stats-demo-seed.md).
+A Postman collection is in [docs/postman/](docs/postman/README.md).
+
+Notes:
+- Every `docker compose up` resets the demo data, so a code revoked while practising comes back. Anything else you
+  created stays.
+- `Ctrl+C` stops everything. `docker compose down` removes the containers but keeps the data.
+- After pulling new backend code, keep `--build` so the backend image is rebuilt.
+
+### Backend development
+
+To change backend code with automatic reload, run the services in Docker and the backend on your computer:
+
+```sh
+docker compose up -d postgres minio mailpit
+cd backend
+cp .env.example .env   # first time only
+npm install
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
+```
+
+Tests: `cd backend && npm test` (needs the Docker services running).
