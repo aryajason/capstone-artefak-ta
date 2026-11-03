@@ -4,21 +4,27 @@ const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
 const storage = require("../services/storage");
+const emailService = require("../services/email");
+const { generateConfirmationCode } = require("../services/confirmation-code");
 const { toFile, toSubmission, toSubmissionSummary } = require("../presenters/submission");
 const {
   MAX_FILE_BYTES,
   validateSubmission,
+  validateSubmissionChanges,
   validateFile,
   validateListFilters,
+  validateRevisionNote,
   fileTooLarge,
 } = require("../validators/submissions");
 
 const MAX_FILES = 10;
 const EDITABLE_STATES = ["DRAFT", "NEED_REVISION"];
+const ADMIN_EDITABLE_STATES = ["SUBMITTED", "NEED_REVISION", "VERIFIED"];
 const INCLUDE_ALL = { student: true, files: { orderBy: { uploadedAt: "asc" } }, code: true };
 
 const router = express.Router();
 const studentOnly = [requireAuth, requireRole("STUDENT")];
+const adminOnly = [requireAuth, requireRole("ADMIN")];
 
 // Loads the submission in the address, with everything toSubmission needs.
 async function loadSubmission(req) {
@@ -43,10 +49,37 @@ async function loadOwnSubmission(req) {
   return submission;
 }
 
-function requireEditable(submission) {
-  if (!EDITABLE_STATES.includes(submission.status)) {
-    throw new AppError(409, "INVALID_STATE", "This can't be done while the submission is being reviewed or is finished.");
+function requireState(submission, states) {
+  if (!states.includes(submission.status)) {
+    throw new AppError(409, "INVALID_STATE", `This can't be done while the submission is ${submission.status}.`);
   }
+}
+
+// The student may change it only before review or when it's sent back.
+function requireEditable(submission) {
+  requireState(submission, EDITABLE_STATES);
+}
+
+// Saves the new state and its audit log entry together, or neither.
+async function changeStatus(req, submission, newStatus, data, details) {
+  const [updated] = await prisma.$transaction([
+    prisma.submission.update({
+      where: { id: submission.id },
+      data: { ...data, status: newStatus },
+      include: INCLUDE_ALL,
+    }),
+    prisma.auditLog.create({
+      data: {
+        submissionId: submission.id,
+        actorId: req.user.id,
+        action: "STATUS_CHANGE",
+        oldStatus: submission.status,
+        newStatus,
+        ...(details && { details }), // left out, it's saved as an empty value
+      },
+    }),
+  ]);
+  return updated;
 }
 
 // Before "/:id", or Express would read "me" as an id.
@@ -69,6 +102,72 @@ router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res
   const submission = await loadSubmission(req);
   if (req.user.role === "STUDENT") requireOwner(req, submission);
   res.json(toSubmission(submission));
+});
+
+router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  const submission = await loadSubmission(req);
+  if (req.user.role === "STUDENT") {
+    requireOwner(req, submission);
+    requireEditable(submission);
+  } else {
+    requireState(submission, ADMIN_EDITABLE_STATES);
+  }
+  const changes = validateSubmissionChanges(req.body);
+
+  const update = prisma.submission.update({ where: { id: submission.id }, data: changes, include: INCLUDE_ALL });
+  if (req.user.role === "STUDENT") {
+    res.json(toSubmission(await update));
+    return;
+  }
+
+  // An admin edit is logged with the old and new value of each field it sent.
+  const loggedChanges = Object.fromEntries(
+    Object.entries(changes).map(([field, to]) => [field, { from: submission[field], to }]),
+  );
+  const [updated] = await prisma.$transaction([
+    update,
+    prisma.auditLog.create({
+      data: {
+        submissionId: submission.id,
+        actorId: req.user.id,
+        action: "METADATA_EDIT",
+        details: { changes: loggedChanges },
+      },
+    }),
+  ]);
+  res.json(toSubmission(updated));
+});
+
+router.patch("/:id/verify", adminOnly, async (req, res) => {
+  const submission = await loadSubmission(req);
+  requireState(submission, ["SUBMITTED"]);
+
+  const code = generateConfirmationCode();
+  const verified = await changeStatus(req, submission, "VERIFIED", {
+    revisionNote: null,
+    code: { create: { code } },
+  });
+
+  // The email goes out after saving. If it fails, the verification still stands.
+  const { email } = verified.student;
+  let emailSent = true;
+  try {
+    await emailService.sendConfirmationCode(email, code, verified.title);
+  } catch (err) {
+    console.error("Could not send the confirmation code:", err.message || err.code);
+    emailSent = false;
+  }
+
+  res.json({ submission: toSubmission(verified), emailSent, emailSentTo: email });
+});
+
+router.patch("/:id/request-revision", adminOnly, async (req, res) => {
+  const submission = await loadSubmission(req);
+  requireState(submission, ["SUBMITTED"]);
+  const revisionNote = validateRevisionNote(req.body);
+
+  const updated = await changeStatus(req, submission, "NEED_REVISION", { revisionNote }, { revisionNote });
+  res.json(toSubmission(updated));
 });
 
 router.post("/", studentOnly, requireCompleteProfile, async (req, res) => {
@@ -146,31 +245,15 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
 
-  // The new state, the real file details and the audit log entry are saved together or not at all.
-  const [updated] = await prisma.$transaction([
-    prisma.submission.update({
-      where: { id: submission.id },
-      data: {
-        status: "SUBMITTED",
-        files: {
-          update: files.map((file, i) => ({
-            where: { id: file.id },
-            data: { sizeBytes: sizes[i], checksum: checksums[i] },
-          })),
-        },
-      },
-      include: INCLUDE_ALL,
-    }),
-    prisma.auditLog.create({
-      data: {
-        submissionId: submission.id,
-        actorId: req.user.id,
-        action: "STATUS_CHANGE",
-        oldStatus: submission.status,
-        newStatus: "SUBMITTED",
-      },
-    }),
-  ]);
+  // The real file details are saved together with the new state.
+  const updated = await changeStatus(req, submission, "SUBMITTED", {
+    files: {
+      update: files.map((file, i) => ({
+        where: { id: file.id },
+        data: { sizeBytes: sizes[i], checksum: checksums[i] },
+      })),
+    },
+  });
 
   res.json(toSubmission(updated));
 });

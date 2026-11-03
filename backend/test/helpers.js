@@ -31,6 +31,14 @@ mock.method(emailService, "sendVerificationCode", async (to, code) => {
   sentCodes.push({ to, code });
 });
 
+// The same for the confirmation code an admin's verify sends.
+const sentConfirmations = [];
+
+mock.method(emailService, "sendConfirmationCode", async (to, code, title) => {
+  if (mailIsDown) throw new Error("Mail is down (test)");
+  sentConfirmations.push({ to, code, title });
+});
+
 function mailShouldFail(value) {
   mailIsDown = value;
 }
@@ -48,6 +56,7 @@ async function resetDb() {
   }
   await prisma.$executeRaw`TRUNCATE "EmailVerification", "ConfirmationCode", "AuditLog", "ArtifactFile", "Submission", "User" CASCADE`;
   sentCodes.length = 0;
+  sentConfirmations.length = 0;
   mailIsDown = false;
 }
 
@@ -72,4 +81,4 @@ async function createUser({ verified = true, ...fields } = {}) {
   });
 }
 
-module.exports = { prisma, resetDb, createUser, TEST_PASSWORD, sentCodes, mailShouldFail };
+module.exports = { prisma, resetDb, createUser, TEST_PASSWORD, sentCodes, sentConfirmations, mailShouldFail };

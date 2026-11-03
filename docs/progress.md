@@ -55,6 +55,11 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: step 11, merged into `main`; `feat/my-submissions` is deleted. `GET /submissions/me` (with `status` and `q` filters)
   and `GET /submissions/:id` (owner or admin). 154 backend tests pass; the Postman guide was run against the dev
   server. Plan and guide: `docs/superpowers/plans/2026-11-03-my-submissions.md`.
+- Week 9: deleted the merged local branch `chore/branch-cleanup`.
+- Week 9: step 12, merged into `main`; `feat/admin-review` is deleted. The admin queue `GET /admin/submissions`, `verify` (code
+  `TA-XXXX-XXXX-XXXX`, emailed to the student), `request-revision` with a note, and `PATCH /submissions/:id` for the
+  admin and the student. 163 backend tests pass; the Postman guide was run against the dev server and Mailpit.
+  Plan and guide: `docs/superpowers/plans/2026-11-03-admin-review.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -66,7 +71,7 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): pick the next backend step after step 11. Run `docker compose up -d`
+- **Next session starts here:** Arya (backend): pick the next backend step after step 12. Run `docker compose up -d`
   first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
