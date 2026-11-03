@@ -7,6 +7,10 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 ## 2026-11-03
 
+- **The check history shows only checks of codes that exist.** A wrong code isn't logged.
+  - Why: every audit log entry needs a submission, and a wrong code has none. Logging it would need a new table.
+  - Replaced: nothing; this settles open question 11 in `docs/api.md`. The demo seed now adds 3 checks by Sari,
+    so her faculty dashboard history isn't empty.
 - **Password reset uses a 6-digit emailed code, not a link.**
   - Why: it reuses the registration code: the same `EmailVerification` table, expiry (15 minutes), 5 tries and
     60-second wait. That means no migration, and Davi's page works like the registration code page.

@@ -167,6 +167,7 @@ function fileTooLarge() {
 module.exports = {
   MAX_FILE_BYTES,
   STATUSES,
+  readPage,
   validateSubmission,
   validateSubmissionChanges,
   validateFile,

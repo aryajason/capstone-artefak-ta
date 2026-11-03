@@ -2,8 +2,13 @@ const express = require("express");
 const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole } = require("../middleware/auth");
-const { checkResult, toCodeCheck } = require("../presenters/verification");
-const { normalizeCode, validateCodeCheck, validateRevokeReason } = require("../validators/verification");
+const { checkResult, toCodeCheck, toHistoryItem } = require("../presenters/verification");
+const {
+  normalizeCode,
+  validateCodeCheck,
+  validateRevokeReason,
+  validateHistoryQuery,
+} = require("../validators/verification");
 
 const INCLUDE_SUBMISSION = {
   submission: { include: { student: true, files: { orderBy: { uploadedAt: "asc" } } } },
@@ -81,6 +86,24 @@ router.patch("/:code/revoke", async (req, res) => {
   ]);
 
   res.json(toCodeCheck(revoked, { revokedBy: req.user, revokeReason: reason }));
+});
+
+// The caller's own checks and revokes, newest first.
+router.get("/history", async (req, res) => {
+  const { page, pageSize } = validateHistoryQuery(req.query);
+  const where = { actorId: req.user.id, action: { in: ["CODE_CHECKED", "CODE_REVOKED"] } };
+
+  const [total, entries] = await prisma.$transaction([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      include: { submission: { include: { student: true } } },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  res.json({ items: entries.map(toHistoryItem), page, pageSize, total });
 });
 
 module.exports = router;

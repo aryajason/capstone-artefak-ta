@@ -80,11 +80,21 @@ function history(demo, createdAt) {
       details: { code: demo.code, reason: demo.revokeReason },
     });
   }
-  return { entries, lastChange: entries.at(-1).createdAt };
+  // A check doesn't change the submission, so it isn't counted as the last change.
+  const lastChange = entries.at(-1).createdAt;
+  if (demo.checked) {
+    entries.push({
+      actorId: SARI,
+      action: "CODE_CHECKED",
+      createdAt: at(9),
+      details: { code: demo.code, result: "VALID" },
+    });
+  }
+  return { entries, lastChange };
 }
 
 async function createDemoSubmission(demo) {
-  const { files, code, revokeReason, ...fields } = demo;
+  const { files, code, revokeReason, checked, ...fields } = demo;
   const createdAt = new Date(demo.createdAt);
   const { entries, lastChange } = history(demo, createdAt);
   const verifiedAt = new Date(createdAt.getTime() + 3 * DAY_MS);
