@@ -13,17 +13,26 @@ const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const UPLOAD_LINK_SECONDS = 600; // 10 minutes
 const DOWNLOAD_LINK_SECONDS = 600;
 
-const client = new S3Client({
-  region: "us-east-1",
-  endpoint: process.env.MINIO_ENDPOINT,
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.MINIO_ACCESS_KEY,
-    secretAccessKey: process.env.MINIO_SECRET_KEY,
-  },
-  // Otherwise upload links expect a checksum that the browser's PUT doesn't send.
-  requestChecksumCalculation: "WHEN_REQUIRED",
-});
+function createClient(endpoint) {
+  return new S3Client({
+    region: "us-east-1",
+    endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.MINIO_ACCESS_KEY,
+      secretAccessKey: process.env.MINIO_SECRET_KEY,
+    },
+    // Otherwise upload links expect a checksum that the browser's PUT doesn't send.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+  });
+}
+
+// The backend's own connection to MinIO.
+const client = createClient(process.env.MINIO_ENDPOINT);
+// Upload and download links are opened by the browser, and the address is part of their signature.
+// Inside Docker the backend uses minio:9000 but the browser needs localhost:9000, so links are signed
+// for MINIO_PUBLIC_URL. Outside Docker both are the same.
+const linkClient = createClient(process.env.MINIO_PUBLIC_URL || process.env.MINIO_ENDPOINT);
 
 function isNotFound(err) {
   return err.$metadata?.httpStatusCode === 404;
@@ -45,7 +54,7 @@ function createUploadUrl(key, contentType) {
     Key: key,
     ContentType: contentType,
   });
-  return getSignedUrl(client, command, { expiresIn: UPLOAD_LINK_SECONDS });
+  return getSignedUrl(linkClient, command, { expiresIn: UPLOAD_LINK_SECONDS });
 }
 
 // The real size in MinIO, or null if the file never arrived.
@@ -75,7 +84,7 @@ async function createDownloadLink(file) {
     ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
   });
   return {
-    url: await getSignedUrl(client, command, { expiresIn: DOWNLOAD_LINK_SECONDS }),
+    url: await getSignedUrl(linkClient, command, { expiresIn: DOWNLOAD_LINK_SECONDS }),
     fileName: file.fileName,
     expiresAt: new Date(Date.now() + DOWNLOAD_LINK_SECONDS * 1000),
   };

@@ -1,6 +1,10 @@
-# Local services for development: the database, file storage and a fake mail inbox.
+# Everything for the demo: the database, file storage, a fake mail inbox and the backend.
 # Usernames and passwords come from the .env file next to this one (copy .env.example to .env).
 # Ports are bound to 127.0.0.1 so only your own laptop can reach them, not others on the Wi-Fi.
+#
+# Demo: docker compose up --build
+# Backend development with automatic reload: docker compose up -d postgres minio mailpit,
+# then npm run dev in backend/ (it uses backend/.env).
 
 services:
   postgres:
@@ -37,6 +41,34 @@ services:
     ports:
       - "127.0.0.1:1025:1025" # SMTP, the backend sends mail here
       - "127.0.0.1:8025:8025" # inbox in the browser: http://localhost:8025
+
+  backend:
+    build: ./backend
+    # Inside Docker the other services are reached by their names (postgres, minio, mailpit).
+    environment:
+      PORT: 3000
+      FRONTEND_URL: http://localhost:5173
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: http://localhost:9000 # the browser opens upload and download links here
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ta-artifacts
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: Artefak TA Repository <no-reply@artefak-ta.local>
+      JWT_SECRET: ${JWT_SECRET:?Add JWT_SECRET to .env, see .env.example}
+    ports:
+      - "127.0.0.1:3000:3000" # API: http://localhost:3000/health
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    # MinIO can take a few seconds to start; if the backend gets there first, it stops and tries again.
+    restart: on-failure
 
 volumes:
   pgdata:

@@ -77,20 +77,26 @@ Update this at the end of every Claude Code session: what got done, what's next,
   `docs/postman/artefak-ta.postman_collection.json`, with the main paths in demo order (logins, register and verify
   with the code read from Mailpit, upload, admin review, faculty check and revoke, public repository). Tokens and ids
   are saved automatically. Newman run: 30 requests, 43 checks, 0 failed. How to run: `docs/postman/README.md`.
+- Week 9: step 19, merged into `main`; `chore/backend-docker` is deleted. The backend runs in Docker Compose too
+  (`backend/Dockerfile`), so `docker compose up --build` starts everything and runs the migration and seed.
+  Upload and download links are signed for `MINIO_PUBLIC_URL` (open question 16 in `docs/api.md`). The root `.env`
+  now needs `JWT_SECRET`. 179 backend tests pass; the Postman collection passes against the Docker backend.
 
 ## How to run (fresh clone)
-1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
-2. `docker compose up -d`
-3. `cd backend && npm install && npx prisma migrate dev && npx prisma db seed && npm run dev` (the seed adds the test
-   users and the demo data, and needs step 2's Docker running)
-4. Open http://localhost:3000/health; it should say `{"status":"ok","database":"ok"}`
+1. `cp .env.example .env`
+2. `docker compose up --build`: starts the database, MinIO, Mailpit and the backend, which runs the migration and
+   the seed (test users and demo data) by itself. Every start resets the demo data.
+3. Open http://localhost:3000/health; it should say `{"status":"ok","database":"ok"}`
+4. For backend development instead (automatic reload): `docker compose up -d postgres minio mailpit`, then
+   `cp backend/.env.example backend/.env` and `cd backend && npm install && npx prisma migrate dev && npx prisma db seed && npm run dev`.
+   Port 3000 can only be used by one of the two at a time.
 5. In a second terminal: `cd frontend && npm install && npm run dev`
 6. Open http://localhost:5173; it redirects to `/login`. Pick a fake user under "Log in as a fake user", then use
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
 - **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: password reset,
-  which needs a migration; P2 audit logs and verification history).
+  which needs a migration; P2 audit logs and verification history). Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
   Run `docker compose up -d` first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
