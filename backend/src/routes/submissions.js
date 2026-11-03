@@ -97,11 +97,26 @@ router.get("/me", studentOnly, async (req, res) => {
   res.json({ items: submissions.map(toSubmissionSummary) });
 });
 
-// The owner or an admin. An admin reads it to review it.
-router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+// The owner or an admin, in any state. An admin reads it to review it.
+async function loadReadableSubmission(req) {
   const submission = await loadSubmission(req);
   if (req.user.role === "STUDENT") requireOwner(req, submission);
-  res.json(toSubmission(submission));
+  return submission;
+}
+
+function findFile(submission, fileId) {
+  const file = submission.files.find((candidate) => candidate.id === fileId);
+  if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
+  return file;
+}
+
+router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  res.json(toSubmission(await loadReadableSubmission(req)));
+});
+
+router.get("/:id/files/:fileId/download", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  const submission = await loadReadableSubmission(req);
+  res.json(await storage.createDownloadLink(findFile(submission, req.params.fileId)));
 });
 
 router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
@@ -207,8 +222,7 @@ router.post("/:id/files", studentOnly, async (req, res) => {
 router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
   const submission = await loadOwnSubmission(req);
   requireEditable(submission);
-  const file = submission.files.find((candidate) => candidate.id === req.params.fileId);
-  if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
+  const file = findFile(submission, req.params.fileId);
 
   await storage.deleteFile(file.storageKey);
   await prisma.artifactFile.delete({ where: { id: file.id } });

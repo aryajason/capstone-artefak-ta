@@ -11,6 +11,7 @@ const {
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 const UPLOAD_LINK_SECONDS = 600; // 10 minutes
+const DOWNLOAD_LINK_SECONDS = 600;
 
 const client = new S3Client({
   region: "us-east-1",
@@ -66,6 +67,20 @@ async function getFileChecksum(key) {
   return hash.digest("hex");
 }
 
+// What both download endpoints answer. The link makes the browser save the file under its original name.
+async function createDownloadLink(file) {
+  const command = new GetObjectCommand({
+    Bucket: process.env.MINIO_BUCKET,
+    Key: file.storageKey,
+    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+  });
+  return {
+    url: await getSignedUrl(client, command, { expiresIn: DOWNLOAD_LINK_SECONDS }),
+    fileName: file.fileName,
+    expiresAt: new Date(Date.now() + DOWNLOAD_LINK_SECONDS * 1000),
+  };
+}
+
 function deleteFile(key) {
   return client.send(new DeleteObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: key }));
 }
@@ -77,5 +92,6 @@ module.exports = {
   createUploadUrl,
   getFileSize,
   getFileChecksum,
+  createDownloadLink,
   deleteFile,
 };

@@ -26,6 +26,17 @@ async function requireAuth(req, res, next) {
   next();
 }
 
+// For public routes. No token: a visitor, and req.user is null. A token that is sent must be valid,
+// so the frontend learns that it has expired.
+async function optionalAuth(req, res, next) {
+  if (!req.headers.authorization) {
+    req.user = null;
+    next();
+    return;
+  }
+  await requireAuth(req, res, next);
+}
+
 // Use after requireAuth.
 function requireRole(...roles) {
   return (req, res, next) => {
@@ -44,4 +55,4 @@ function requireCompleteProfile(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth, requireRole, requireCompleteProfile };
+module.exports = { requireAuth, optionalAuth, requireRole, requireCompleteProfile };

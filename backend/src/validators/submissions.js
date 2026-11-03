@@ -5,6 +5,7 @@ const MAX_FILE_BYTES = 104857600; // 100 MB
 const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
+const ARTIFACT_SORTS = ["newest", "title"];
 // Checked by extension, because browsers report file types inconsistently.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
@@ -100,23 +101,41 @@ function validateListFilters(query) {
   return { status, q: text(query.q) };
 }
 
-// The filters of GET /admin/submissions. Drafts are never in the queue.
-function validateQueueFilters(query) {
-  const status = query.status || null;
+// ?page= and ?pageSize= of a paged list. Adds any problem to details.
+function readPage(query, details) {
   const page = query.page === undefined ? 1 : Number(query.page);
   const pageSize = query.pageSize === undefined ? 20 : Number(query.pageSize);
-
-  const details = {};
-  if (status && !QUEUE_STATUSES.includes(status)) {
-    details.status = `Status must be one of ${QUEUE_STATUSES.join(", ")}.`;
-  }
   if (!Number.isInteger(page) || page < 1) details.page = "Page must be a whole number from 1.";
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
     details.pageSize = "Page size must be a whole number from 1 to 100.";
   }
+  return { page, pageSize };
+}
+
+// The filters of GET /admin/submissions. Drafts are never in the queue.
+function validateQueueFilters(query) {
+  const status = query.status || null;
+  const details = {};
+  if (status && !QUEUE_STATUSES.includes(status)) {
+    details.status = `Status must be one of ${QUEUE_STATUSES.join(", ")}.`;
+  }
+  const { page, pageSize } = readPage(query, details);
   failIfAny(details);
 
   return { status, q: text(query.q), page, pageSize };
+}
+
+// The filters of GET /artifacts.
+function validateArtifactFilters(query) {
+  const year = query.year ? Number(query.year) : null;
+  const sort = query.sort || "newest";
+  const details = {};
+  if (year !== null && !Number.isInteger(year)) details.year = "Year must be a whole number.";
+  if (!ARTIFACT_SORTS.includes(sort)) details.sort = `Sort must be ${ARTIFACT_SORTS.join(" or ")}.`;
+  const { page, pageSize } = readPage(query, details);
+  failIfAny(details);
+
+  return { q: text(query.q), year, sort, page, pageSize };
 }
 
 function validateRevisionNote(body) {
@@ -138,6 +157,7 @@ module.exports = {
   validateFile,
   validateListFilters,
   validateQueueFilters,
+  validateArtifactFilters,
   validateRevisionNote,
   fileTooLarge,
 };
