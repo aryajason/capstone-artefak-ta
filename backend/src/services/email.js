@@ -25,4 +25,17 @@ async function sendVerificationCode(to, code) {
   });
 }
 
-module.exports = { sendVerificationCode };
+async function sendConfirmationCode(to, code, title) {
+  await createTransport().sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: "Your thesis artifacts are verified",
+    text: [
+      `Your submission "${title}" has been verified.`,
+      `Your confirmation code is ${code}.`,
+      "Give this code to the faculty admin so they can check your artifacts.",
+    ].join("\n\n"),
+  });
+}
+
+module.exports = { sendVerificationCode, sendConfirmationCode };

@@ -54,4 +54,13 @@ function toSubmissionSummary(submission) {
   };
 }
 
-module.exports = { toFile, toSubmission, toSubmissionSummary };
+// One row in the admin's queue: the summary plus who it belongs to. Needs student loaded too.
+function toAdminSubmissionSummary(submission) {
+  const { student } = submission;
+  return {
+    ...toSubmissionSummary(submission),
+    student: { id: student.id, name: student.name, studentNumber: student.studentNumber },
+  };
+}
+
+module.exports = { toFile, toSubmission, toSubmissionSummary, toAdminSubmissionSummary };

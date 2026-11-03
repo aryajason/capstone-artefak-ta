@@ -3,13 +3,38 @@ const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole } = require("../middleware/auth");
 const { toUser } = require("../presenters/user");
+const { toAdminSubmissionSummary } = require("../presenters/submission");
 const { validateProfileChanges } = require("../validators/auth");
+const { validateQueueFilters } = require("../validators/submissions");
 
 const UUID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const router = express.Router();
 
 router.use(requireAuth, requireRole("ADMIN"));
+
+router.get("/submissions", async (req, res) => {
+  const { status, q, page, pageSize } = validateQueueFilters(req.query);
+  const contains = { contains: q, mode: "insensitive" };
+  const where = {
+    status: status ?? { not: "DRAFT" },
+    ...(q && {
+      OR: [{ title: contains }, { student: { name: contains } }, { student: { studentNumber: contains } }],
+    }),
+  };
+
+  const [total, submissions] = await prisma.$transaction([
+    prisma.submission.count({ where }),
+    prisma.submission.findMany({
+      where,
+      include: { student: true, _count: { select: { files: true } } },
+      orderBy: { updatedAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  res.json({ items: submissions.map(toAdminSubmissionSummary), page, pageSize, total });
+});
 
 router.patch("/users/:id/profile", async (req, res) => {
   const changes = validateProfileChanges(req.body);

@@ -4,6 +4,7 @@ const { failIfAny } = require("./auth");
 const MAX_FILE_BYTES = 104857600; // 100 MB
 const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
+const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
 // Checked by extension, because browsers report file types inconsistently.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
@@ -16,28 +17,55 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function validateSubmission(body) {
-  const title = text(body?.title);
-  const advisor = text(body?.advisor);
-  const year = body?.year;
-  const keywords = body?.keywords ?? [];
-  const accessPolicy = body?.accessPolicy ?? "INTERNAL";
-
+// The metadata fields. With partial, a field that wasn't sent is left out instead of being required.
+function checkMetadata(body, { partial }) {
+  const sent = (field) => !partial || body?.[field] !== undefined;
+  const fields = {};
   const details = {};
-  if (!title) details.title = "Title is required.";
-  if (!advisor) details.advisor = "Advisor is required.";
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
-    details.year = "Year must be between 2000 and 2100.";
+
+  if (sent("title")) {
+    fields.title = text(body?.title);
+    if (!fields.title) details.title = "Title is required.";
   }
-  if (!Array.isArray(keywords) || keywords.some((keyword) => typeof keyword !== "string")) {
-    details.keywords = "Keywords must be a list of words.";
+  if (sent("advisor")) {
+    fields.advisor = text(body?.advisor);
+    if (!fields.advisor) details.advisor = "Advisor is required.";
   }
-  if (!ACCESS_POLICIES.includes(accessPolicy)) {
-    details.accessPolicy = "Access policy must be PUBLIC, INTERNAL or PRIVATE.";
+  if (sent("year")) {
+    fields.year = body?.year;
+    if (!Number.isInteger(fields.year) || fields.year < 2000 || fields.year > 2100) {
+      details.year = "Year must be between 2000 and 2100.";
+    }
   }
+  if (sent("keywords")) {
+    fields.keywords = body?.keywords ?? [];
+    if (!Array.isArray(fields.keywords) || fields.keywords.some((keyword) => typeof keyword !== "string")) {
+      details.keywords = "Keywords must be a list of words.";
+    }
+  }
+  if (sent("accessPolicy")) {
+    fields.accessPolicy = body?.accessPolicy ?? "INTERNAL";
+    if (!ACCESS_POLICIES.includes(fields.accessPolicy)) {
+      details.accessPolicy = "Access policy must be PUBLIC, INTERNAL or PRIVATE.";
+    }
+  }
+  if (sent("abstract")) fields.abstract = text(body?.abstract) || null;
   failIfAny(details);
 
-  return { title, advisor, year, keywords, accessPolicy, abstract: text(body?.abstract) || null };
+  return fields;
+}
+
+function validateSubmission(body) {
+  return checkMetadata(body, { partial: false });
+}
+
+// For PATCH /submissions/:id: only the fields that change, at least one.
+function validateSubmissionChanges(body) {
+  const changes = checkMetadata(body, { partial: true });
+  if (Object.keys(changes).length === 0) {
+    failIfAny({ body: "Send at least one field to change." });
+  }
+  return changes;
 }
 
 function validateFile(body) {
@@ -72,8 +100,44 @@ function validateListFilters(query) {
   return { status, q: text(query.q) };
 }
 
+// The filters of GET /admin/submissions. Drafts are never in the queue.
+function validateQueueFilters(query) {
+  const status = query.status || null;
+  const page = query.page === undefined ? 1 : Number(query.page);
+  const pageSize = query.pageSize === undefined ? 20 : Number(query.pageSize);
+
+  const details = {};
+  if (status && !QUEUE_STATUSES.includes(status)) {
+    details.status = `Status must be one of ${QUEUE_STATUSES.join(", ")}.`;
+  }
+  if (!Number.isInteger(page) || page < 1) details.page = "Page must be a whole number from 1.";
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    details.pageSize = "Page size must be a whole number from 1 to 100.";
+  }
+  failIfAny(details);
+
+  return { status, q: text(query.q), page, pageSize };
+}
+
+function validateRevisionNote(body) {
+  const revisionNote = text(body?.revisionNote);
+  if (revisionNote.length < 10 || revisionNote.length > 2000) {
+    failIfAny({ revisionNote: "The note must be 10 to 2000 characters." });
+  }
+  return revisionNote;
+}
+
 function fileTooLarge() {
   return new AppError(413, "FILE_TOO_LARGE", "A file can be at most 100 MB.");
 }
 
-module.exports = { MAX_FILE_BYTES, validateSubmission, validateFile, validateListFilters, fileTooLarge };
+module.exports = {
+  MAX_FILE_BYTES,
+  validateSubmission,
+  validateSubmissionChanges,
+  validateFile,
+  validateListFilters,
+  validateQueueFilters,
+  validateRevisionNote,
+  fileTooLarge,
+};
