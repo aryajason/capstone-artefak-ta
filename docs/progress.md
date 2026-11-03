@@ -73,6 +73,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
   demo data: 4 demo students (password `demo-password-123`) and 11 submissions in every state, with real files in
   MinIO, codes and audit history. Rerunning it resets only the demo submissions. 178 backend tests pass. Demo logins,
   codes to try and the guide: `docs/superpowers/plans/2026-11-03-stats-demo-seed.md`.
+- Week 9: step 16, merged into `main`; `docs/postman-collection` is deleted. A Postman collection,
+  `docs/postman/artefak-ta.postman_collection.json`, with the main paths in demo order (logins, register and verify
+  with the code read from Mailpit, upload, admin review, faculty check and revoke, public repository). Tokens and ids
+  are saved automatically. Newman run: 30 requests, 43 checks, 0 failed. How to run: `docs/postman/README.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`

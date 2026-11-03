@@ -1,0 +1,36 @@
+# Postman collection
+
+`artefak-ta.postman_collection.json` holds the main requests of `docs/api.md`, in demo order. It shows the main
+paths working; the error cases are in the step guides in `docs/superpowers/plans/`.
+
+## Before you run it
+
+1. `docker compose up -d`
+2. In `backend/`: `npx prisma db seed`, then `npm run dev`
+
+## Import and run
+
+1. In Postman: **Import** → **File** → pick `artefak-ta.postman_collection.json`.
+2. Right-click the collection → **Run collection** → **Run Artefak TA**. All requests should pass.
+
+You can also send the requests one by one, top to bottom. Every login saves its token, and every request that
+creates something saves its id, in the collection's **Variables** tab. No environment is needed.
+
+From the command line: `npx newman run docs/postman/artefak-ta.postman_collection.json`
+
+## What it does
+
+| Folder | As | What |
+| --- | --- | --- |
+| 1. Log in | Maya, Rizky, Sari, Dimas | Saves `mayaToken`, `adminToken`, `facultyToken`, `demoToken` |
+| 2. Register and verify | A new student | Registers `student<time>@mail.ugm.ac.id`, reads the code from Mailpit's API, verifies, logs in, fills in the profile |
+| 3. Upload flow | The new student | Draft, upload link, PUT straight to MinIO, submit |
+| 4. Admin review | Rizky, then the student | Stats, queue, open, download, send back, edit, submit again, verify (saves `code`) |
+| 5. Faculty | Sari | Checks the new code, then revokes it |
+| 6. Public repository | No token | Search, Maya's `PUBLIC` thesis and its download, Laras's `INTERNAL` one (`401` without a token, `200` as Dimas) |
+
+Each run leaves one new student with one revoked submission in the database. They don't affect the demo data. To
+remove them, delete them in `npx prisma studio`.
+
+`baseUrl` (`http://localhost:3000`) and `mailpitUrl` (`http://localhost:8025`) are collection variables, if the
+ports ever change.
