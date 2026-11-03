@@ -60,6 +60,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
   `TA-XXXX-XXXX-XXXX`, emailed to the student), `request-revision` with a note, and `PATCH /submissions/:id` for the
   admin and the student. 163 backend tests pass; the Postman guide was run against the dev server and Mailpit.
   Plan and guide: `docs/superpowers/plans/2026-11-03-admin-review.md`.
+- Week 9: step 13, merged into `main`; `feat/code-check` is deleted. `POST /verification/check` and
+  `PATCH /verification/:code/revoke` for `FACULTY_ADMIN`. The revoke reason is kept in the `CODE_REVOKED` audit entry
+  (no column for it). `GET /verification/history` (P2) is not done. 168 backend tests pass; the Postman guide was run
+  against the dev server. Plan and guide: `docs/superpowers/plans/2026-11-03-code-check.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -71,7 +75,7 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): pick the next backend step after step 12. Run `docker compose up -d`
+- **Next session starts here:** Arya (backend): pick the next backend step after step 13. Run `docker compose up -d`
   first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
