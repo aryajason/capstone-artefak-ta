@@ -1,0 +1,76 @@
+# Decisions
+
+The decisions we made after `docs/plan.md` was written, and the changes from it. Newest first. Each entry says what
+we decided, why, and what it replaced. Where this file and `docs/plan.md` disagree, this file is newer.
+
+**Add an entry here whenever we make or change a decision.**
+
+## 2026-11-03
+
+- **Password reset uses a 6-digit emailed code, not a link.**
+  - Why: it reuses the registration code: the same `EmailVerification` table, expiry (15 minutes), 5 tries and
+    60-second wait. That means no migration, and Davi's page works like the registration code page.
+  - Replaced: the reset link with a token in the `docs/api.md` draft, and the "one more small table for reset
+    tokens" in `docs/plan.md`, which was never needed (open question 12 in `docs/api.md`).
+- **The seed runs on every Docker start.** The backend container runs the migration, then the seed, then the server.
+  - Why: `docker compose up` alone gives a working demo, with the test users and demo data.
+  - Replaced: running `npx prisma db seed` by hand. Each start resets the demo submissions (other data stays).
+- **Upload and download links are signed for `MINIO_PUBLIC_URL`.**
+  - Why: inside Docker the backend reaches MinIO at `minio:9000`, but the browser needs `localhost:9000`, and the
+    address is part of the signature.
+  - Replaced: signing with the backend's own MinIO address (open question 16).
+- **The backend runs in Docker Compose already**, in week 9.
+  - Why: one command starts everything, so teammates don't have to install Node and run the backend themselves.
+  - Replaced: the plan's week 15 ("Whole stack in one docker compose").
+- **The revoke reason is kept in the `CODE_REVOKED` audit log entry** (`details.reason`), not in a column.
+  - Why: no schema change, and the audit entry already says who revoked it and when.
+  - Replaced: nothing; the plan's `ConfirmationCode` has `revokedAt` and `revokedById` but no place for a reason.
+- **The owner and `ADMIN` can download a submission's files in any state**, through
+  `GET /submissions/:id/files/:fileId/download`. The public repository shows and downloads only `VERIFIED` ones,
+  following the access policy.
+  - Why: the admin has to read the thesis before verifying it.
+  - Replaced: the plan's "Only `VERIFIED` artifacts can be downloaded, whatever the policy", which now applies to the
+    public repository only (open question 2).
+- **Keep it simple** (rule in `CLAUDE.md`): handle only errors a user could hit in the demo, test the main path and
+  the important 401/403 cases, skip race conditions, rate limits and rare input problems, and add no features or
+  endpoints without asking.
+  - Why: this is a one-semester class project for a demo, not a production system.
+  - Replaced: no limit on scope; the auth work before this rule also fixed rare input and race problems.
+
+## 2026-11-01
+
+- **Registration in two steps:** `POST /auth/register` takes only the email and sends a 6-digit code;
+  `POST /auth/verify-email` takes the code plus a chosen password and activates the account.
+  - Why: no password is stored, and no login is possible, until the student proves they own the mailbox.
+  - Replaced: nothing; the plan had no registration (the old frontend had two fixed accounts). The schema gained the
+    `EmailVerification` table and `User.emailVerifiedAt`, and `passwordHash` became optional.
+- **Campus email only:** students register with an `@mail.ugm.ac.id` address and are always `STUDENT`. Name, NIM and
+  programme are filled in after the first login, before uploading (`PUT /auth/me/profile`). The profile locks once a
+  submission leaves `DRAFT`; after that only an admin can change it.
+  - Why: a UGM-only system, and the student's details on a verified thesis shouldn't change silently.
+  - Replaced: the plan's schema, where `name` was required; it is now optional until the profile is filled in.
+- **Test users use the contract's UUIDs** (Maya, Rizky, Sari in `backend/prisma/seed.js`).
+  - Why: the frontend's fake login and the real backend then point at the same users.
+  - Replaced: the `fake-*` ids in the frontend's `session.ts` (Davi to update).
+- **Roles swapped:** Arya owns `backend/`, Davi owns `frontend/`.
+  - Why: a team decision in week 9.
+  - Replaced: the split in `docs/plan.md` (Davi backend, Arya frontend). The mock API work stopped; its plan is on
+    branch `feat/mock-api` for Davi.
+
+## 2026-10-30
+
+- **Endpoint names changed from the plan's pages checklist** (open questions 7–10 in `docs/api.md`):
+  `POST /submissions/:id/complete` became `/submit` (also used to resubmit); sending back for revision is its own
+  `PATCH /submissions/:id/request-revision`; downloads are per file, `/artifacts/:id/files/:fileId/download`.
+  - Why: a submission can have several files, and verify and revision are different actions.
+  - Replaced: the endpoint names in the plan's pages checklist.
+- **Prisma 5 pinned at 5.22.0.**
+  - Why: the old backend uses Prisma 5, and an upgrade mid-semester could break migrations on someone's laptop.
+  - Replaced: nothing; this pins the plan's "Prisma 5, don't upgrade mid-semester" to an exact version.
+- **No 401 page.** A logged-out user is sent to `/login?from=<page>` and back after login.
+  - Why: the redirect does the same job.
+  - Replaced: the 401 page in the plan's pages checklist.
+- **All styling in one theme**, `frontend/src/index.css`, following `reference/frontend-old` until the Figma PNGs
+  exist (rule in `CLAUDE.md`).
+  - Why: when the design arrives, only one file changes.
+  - Replaced: building pages straight from Figma PNGs, which weren't ready.
