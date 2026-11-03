@@ -76,7 +76,6 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | 400 | `VALIDATION_ERROR` | A field is missing or invalid | Shows the messages next to the fields |
 | 400 | `UNSUPPORTED_FILE_TYPE` | File extension not allowed for this kind | Shows the message |
 | 400 | `FILE_NOT_UPLOADED` | Submitting while a file never reached storage | Asks to upload the file again |
-| 400 | `INVALID_RESET_TOKEN` | Reset link is wrong, used or expired | Asks to request a new link |
 | 400 | `INVALID_VERIFICATION_CODE` | The email code is wrong or doesn't exist | Shows the message and the attempts left |
 | 400 | `VERIFICATION_CODE_EXPIRED` | The email code is more than 15 minutes old | Offers to send a new code |
 | 401 | `UNAUTHENTICATED` | No token, or the token is invalid or expired | Logs out, goes to `/login?from=<page>` |
@@ -105,7 +104,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | POST | `/auth/resend-code` | Public | Enter code and choose a password | P1 |
 | PUT | `/auth/me/profile` | `STUDENT` | Fill in or edit profile | P1 |
 | POST | `/auth/forgot` | Public | Forgot password | P2 |
-| POST | `/auth/reset` | Public | Forgot password (from the email link) | P2 |
+| POST | `/auth/reset` | Public | Forgot password (code and new password) | P2 |
 | GET | `/submissions/me` | `STUDENT` | Student dashboard, My submissions | P1 |
 | POST | `/submissions` | `STUDENT` | Upload artifact | P1 |
 | GET | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
@@ -530,9 +529,10 @@ Errors: `400 VALIDATION_ERROR`, `401`, `403`, `409 PROFILE_LOCKED`.
 
 **Who:** Public · **Page:** Forgot password · **P2**
 
-Emails a reset link to the address if it has an account. The link is
-`http://localhost:5173/forgot-password?token=<token>`, valid for 30 minutes and usable once.
-The answer is the same whether or not the email exists.
+Emails a 6-digit code to reset the password, if the address has a verified account. The code works the same
+way as the registration code: it lasts 15 minutes, works once, allows 5 wrong tries, and only its hash is stored.
+A new code can be sent at most once every 60 seconds. The answer is the same whether or not the email exists, is
+verified, or asked less than 60 seconds ago; in those cases nothing is sent.
 
 Request:
 
@@ -546,7 +546,7 @@ Response `202 Accepted`:
 
 ```json
 {
-  "message": "If this email has an account, we've sent a link to reset the password."
+  "message": "If this email has an account, we've sent a code to reset the password."
 }
 ```
 
@@ -554,15 +554,17 @@ Errors: `400 VALIDATION_ERROR` (not an email address).
 
 ### POST /auth/reset
 
-**Who:** Public · **Page:** Forgot password (opened from the email link) · **P2**
+**Who:** Public · **Page:** Forgot password (second step: code and new password) · **P2**
 
-Sets a new password (at least 8 characters) and uses up the token.
+Checks the code from `POST /auth/forgot`, sets the new password and uses up the code. The password must be 8 to
+72 bytes, as at registration.
 
 Request:
 
 ```json
 {
-  "token": "q3VmZ8xK2pL7wR4tN9bY6cH1",
+  "email": "maya@mail.ugm.ac.id",
+  "code": "048213",
   "newPassword": "a-new-password-456"
 }
 ```
@@ -575,7 +577,9 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (password too short), `400 INVALID_RESET_TOKEN`.
+Errors: the same as `POST /auth/verify-email`: `400 VALIDATION_ERROR` (code isn't 6 digits, or invalid
+password; `details.newPassword`), `400 INVALID_VERIFICATION_CODE` (with `details.attemptsLeft`),
+`400 VERIFICATION_CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS`.
 
 ---
 
@@ -1551,6 +1555,8 @@ Davi: please answer these (agree, or change the contract) before we remove the D
     logged. This draft logs only checks of real codes (new action `CODE_CHECKED`). If the faculty dashboard must
     also show failed checks, we need a new table.
 12. **Password reset** needs a new table for reset tokens (the plan already says so). That's a schema change.
+    **Resolved:** reset uses a 6-digit emailed code instead of a link, kept in the `EmailVerification` table
+    (a verified account has no verification code left), so no new table was needed.
 13. **File limits**: 10 files per submission, at least one `DOCUMENT`, the extension list above, and
     100 MB = 104,857,600 bytes. OK?
 14. **Login token** lasts 8 hours with no refresh. When it expires, the next request gets `401` and the frontend

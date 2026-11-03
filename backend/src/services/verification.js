@@ -56,12 +56,13 @@ async function createCode(userId) {
 }
 
 // Says whether the email went out. If not, the next resend is allowed at once.
-async function sendCode(user, code) {
+// send is the email to send: the verification code unless the caller says otherwise.
+async function sendCode(user, code, send = emailService.sendVerificationCode) {
   try {
-    await emailService.sendVerificationCode(user.email, code);
+    await send(user.email, code);
     return true;
   } catch (err) {
-    console.error("Could not send the verification code:", err.message || err.code);
+    console.error("Could not send the code:", err.message || err.code);
     await prisma.emailVerification.updateMany({ where: { userId: user.id }, data: { lastSentAt: null } });
     return false;
   }
@@ -156,6 +157,43 @@ async function resendCode(email) {
   await sendCode(user, code);
 }
 
+// A password reset code lives in the same table as the verification code. Only a verified account
+// gets one, and a verified account has no verification code left, so the two never meet.
+// Sends nothing for an unknown or unverified email, or within 60 seconds of the last code, so the
+// answer of POST /auth/forgot never reveals whether an account exists.
+async function sendResetCode(email) {
+  const user = await prisma.user.findUnique({ where: { email }, include: { emailVerification: true } });
+  if (!user?.emailVerifiedAt) return;
+  const lastSentAt = user.emailVerification?.lastSentAt;
+  if (lastSentAt && lastSentAt > new Date(Date.now() - RESEND_COOLDOWN_MS)) return;
+
+  const { code, fields } = await newCode();
+  await prisma.emailVerification.upsert({
+    where: { userId: user.id },
+    create: { userId: user.id, ...fields },
+    update: fields,
+  });
+  await sendCode(user, code, emailService.sendPasswordResetCode);
+}
+
+// Uses up the reset code and sets the new password, in one step. Only a verified account can be
+// reset, so a verification code can't be used here to choose a first password.
+async function resetPassword(row, password) {
+  const passwordHash = await passwordService.hashPassword(password);
+  await prisma.$transaction(async (tx) => {
+    const deleted = await tx.emailVerification.deleteMany({
+      where: { id: row.id, codeHash: row.codeHash },
+    });
+    const changed = await tx.user.updateMany({
+      where: { id: row.userId, emailVerifiedAt: { not: null } },
+      data: { passwordHash },
+    });
+    if (deleted.count === 0 || changed.count === 0) {
+      throw new AppError(400, "INVALID_VERIFICATION_CODE", "That code isn't right.");
+    }
+  });
+}
+
 module.exports = {
   CODE_TTL_MS,
   MAX_WRONG_ATTEMPTS,
@@ -167,4 +205,6 @@ module.exports = {
   checkCode,
   activateAccount,
   resendCode,
+  sendResetCode,
+  resetPassword,
 };

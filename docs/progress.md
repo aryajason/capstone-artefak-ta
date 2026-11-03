@@ -84,6 +84,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: merged into `main`; `feat/audit-logs` is deleted. `GET /admin/audit-logs` with `submissionId` and `action` filters,
   and an "Audit log of the submission" step in the Postman collection. 182 backend tests pass; the collection passes
   against the Docker backend (31 requests, 45 checks). Guide: `docs/superpowers/plans/2026-11-03-audit-logs.md`.
+- Week 9: merged into `main`; `feat/password-reset` is deleted. `POST /auth/forgot` and `POST /auth/reset` with a 6-digit
+  emailed code instead of the contract's link (`docs/api.md` updated; open question 12 resolved, no new table).
+  186 backend tests pass; checked against the Docker backend and Mailpit. Guide:
+  `docs/superpowers/plans/2026-11-03-password-reset.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
@@ -98,8 +102,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: password reset,
-  which needs a migration; P2 verification history). Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
+- **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: P2 verification
+  history).
+- Davi (frontend): forgot password changed in `docs/api.md`. It's now a 6-digit code, not a link: the page has two
+  steps (email, then code and new password), like the registration code page, with the same error codes. Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
   Run `docker compose up -d` first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).

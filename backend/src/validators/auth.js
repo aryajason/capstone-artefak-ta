@@ -58,16 +58,19 @@ function validateEmail(body) {
   return { email };
 }
 
-function validateVerification(body) {
+// An email, a 6-digit code and a password. verify-email sends the password as "password",
+// reset as "newPassword"; either way it comes back as password.
+function validateVerification(body, passwordField = "password") {
   const email = normalizeEmail(body?.email);
-  const { code, password } = body ?? {};
+  const code = body?.code;
+  const password = body?.[passwordField];
 
   const details = {};
   if (!isEmail(email, EMAIL_FORMAT)) details.email = "Enter a valid email address.";
   if (typeof code !== "string" || !CODE_FORMAT.test(code)) details.code = "The code must be 6 digits.";
   const passwordBytes = typeof password === "string" ? Buffer.byteLength(password) : 0;
   if (passwordBytes < MIN_PASSWORD_BYTES || passwordBytes > MAX_PASSWORD_BYTES) {
-    details.password = "The password must be 8 to 72 bytes long.";
+    details[passwordField] = "The password must be 8 to 72 bytes long.";
   }
   failIfAny(details);
 
