@@ -862,7 +862,7 @@
       ]
     },
     {
-      "name": "5. Faculty: check and revoke",
+      "name": "5. Faculty: check, revoke and history",
       "item": [
         {
           "name": "Check the code",
@@ -942,6 +942,37 @@
               "raw": "{\n  \"reason\": \"Revoked by the Postman collection test run.\"\n}"
             },
             "url": "{{baseUrl}}/verification/{{code}}/revoke"
+          }
+        },
+        {
+          "name": "Check history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"the revoke, then the check, of the new code\", () => { const code = pm.collectionVariables.get(\"code\"); pm.expect(body.items.slice(0, 2).map((item) => `${item.action} ${item.code}`)).to.eql([`CODE_REVOKED ${code}`, `CODE_CHECKED ${code}`]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facultyToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/verification/history?pageSize=10"
           }
         }
       ]

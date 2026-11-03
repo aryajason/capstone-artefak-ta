@@ -90,6 +90,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
   `docs/superpowers/plans/2026-11-03-password-reset.md`.
 - Week 9: `docs/decisions.md`, a log of the decisions and changes since `docs/plan.md`, newest first. Add an entry
   whenever a decision changes.
+- Week 9: merged into `main`; `feat/verification-history` is deleted. `GET /verification/history`, the faculty admin's own
+  checks and revokes, newest first, in pages (open question 11 resolved). The seed adds 3 checks by Sari, and the
+  Postman collection has a "Check history" step in folder 5. 189 backend tests pass; the collection passes against
+  the Docker backend (32 requests, 47 checks). Guide: `docs/superpowers/plans/2026-11-03-verification-history.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
@@ -104,8 +108,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: P2 verification
-  history).
+- **Next session starts here:** Arya (backend): every endpoint in `docs/api.md` is built. Pick the next backend
+  step with the group.
 - Davi (frontend): forgot password changed in `docs/api.md`. It's now a 6-digit code, not a link: the page has two
   steps (email, then code and new password), like the registration code page, with the same error codes. Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
   Run `docker compose up -d` first.

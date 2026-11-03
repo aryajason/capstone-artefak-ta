@@ -26,7 +26,7 @@ From the command line: `npx newman run docs/postman/artefak-ta.postman_collectio
 | 2. Register and verify | A new student | Registers `student<time>@mail.ugm.ac.id`, reads the code from Mailpit's API, verifies, logs in, fills in the profile |
 | 3. Upload flow | The new student | Draft, upload link, PUT straight to MinIO, submit |
 | 4. Admin review | Rizky, then the student | Stats, queue, open, download, send back, edit, submit again, verify (saves `code`) |
-| 5. Faculty | Sari | Checks the new code, then revokes it |
+| 5. Faculty | Sari | Checks the new code, revokes it, then sees both in her check history |
 | 6. Public repository | No token | Search, Maya's `PUBLIC` thesis and its download, Laras's `INTERNAL` one (`401` without a token, `200` as Dimas) |
 
 Each run leaves one new student with one revoked submission in the database. They don't affect the demo data. To

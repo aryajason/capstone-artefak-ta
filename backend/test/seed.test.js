@@ -88,6 +88,14 @@ test("the demo has submissions in every state, with codes, history and real file
   assert.equal(revoked.code.status, "REVOKED");
   assert.equal(revoked.code.revokedById, "e9d13b7f-4c2a-4f81-b6e5-7a0c3d9e1f28");
 
+  // Sari's faculty dashboard history has a few checks and the revoke.
+  const sariEntries = submissions
+    .flatMap((submission) => submission.auditLogs)
+    .filter((entry) => entry.actorId === "e9d13b7f-4c2a-4f81-b6e5-7a0c3d9e1f28")
+    .map((entry) => entry.action)
+    .sort();
+  assert.deepEqual(sariEntries, ["CODE_CHECKED", "CODE_CHECKED", "CODE_CHECKED", "CODE_REVOKED"]);
+
   // Maya's verified thesis is the one in the docs/api.md examples, and its file really downloads.
   const maya = submissions.find((submission) => submission.id === "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382");
   assert.equal(maya.code.code, "TA-8F3K-Q7XM-2PHD");

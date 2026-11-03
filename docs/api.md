@@ -1554,6 +1554,7 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 11. **Check history.** `AuditLog.submissionId` is required, so a check of a code that doesn't exist can't be
     logged. This draft logs only checks of real codes (new action `CODE_CHECKED`). If the faculty dashboard must
     also show failed checks, we need a new table.
+    **Resolved:** only checks of real codes are logged and shown in `GET /verification/history`; no new table.
 12. **Password reset** needs a new table for reset tokens (the plan already says so). That's a schema change.
     **Resolved:** reset uses a 6-digit emailed code instead of a link, kept in the `EmailVerification` table
     (a verified account has no verification code left), so no new table was needed.

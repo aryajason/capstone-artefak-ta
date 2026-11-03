@@ -45,7 +45,8 @@ const pdf = (fileName) => ({ kind: "DOCUMENT", sample: "sample-thesis.pdf", mime
 const csv = (fileName) => ({ kind: "DATASET", sample: "sample-data.csv", mimeType: "text/csv", fileName });
 
 // createdAt is when the draft was made. The seed adds the rest of the history from the state:
-// submitted 1 day later, reviewed 3 days later, revoked 10 days later.
+// submitted 1 day later, reviewed 3 days later, revoked 10 days later. checked: Sari checked the code
+// 9 days later, so her faculty dashboard history isn't empty.
 const demoSubmissions = [
   {
     id: "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
@@ -58,6 +59,7 @@ const demoSubmissions = [
     accessPolicy: "PUBLIC",
     status: "VERIFIED",
     code: "TA-8F3K-Q7XM-2PHD",
+    checked: true,
     createdAt: "2026-09-17T07:05:02.000Z",
     files: [pdf("skripsi-maya-chen.pdf")],
   },
@@ -180,6 +182,7 @@ const demoSubmissions = [
     accessPolicy: "PUBLIC",
     status: "VERIFIED",
     code: "TA-5DGS-8TBN-2WKR",
+    checked: true,
     createdAt: "2026-09-08T01:20:00.000Z",
     files: [pdf("drone-photogrammetry-merapi.pdf"), csv("survey-flight-log.csv")],
   },
@@ -194,6 +197,7 @@ const demoSubmissions = [
     accessPolicy: "PUBLIC",
     status: "REVOKED",
     code: "TA-9QZE-4HFM-7CPV",
+    checked: true,
     revokeReason: "Large parts of chapter 2 match an earlier thesis. Confirmed by the faculty committee.",
     createdAt: "2026-06-02T04:10:00.000Z",
     files: [pdf("automated-essay-scoring.pdf")],

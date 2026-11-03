@@ -1,4 +1,5 @@
 const { failIfAny } = require("./auth");
+const { readPage } = require("./submissions");
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -25,4 +26,12 @@ function validateRevokeReason(body) {
   return reason;
 }
 
-module.exports = { normalizeCode, validateCodeCheck, validateRevokeReason };
+// GET /verification/history takes only page and pageSize.
+function validateHistoryQuery(query) {
+  const details = {};
+  const { page, pageSize } = readPage(query, details);
+  failIfAny(details);
+  return { page, pageSize };
+}
+
+module.exports = { normalizeCode, validateCodeCheck, validateRevokeReason, validateHistoryQuery };
