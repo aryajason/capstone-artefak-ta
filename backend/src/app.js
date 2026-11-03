@@ -6,6 +6,7 @@ const { notFound, errorHandler } = require("./middleware/errors");
 const authRoutes = require("./routes/auth");
 const adminRoutes = require("./routes/admin");
 const submissionRoutes = require("./routes/submissions");
+const verificationRoutes = require("./routes/verification");
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
@@ -25,6 +26,7 @@ app.get("/health", async (req, res) => {
 app.use("/auth", authRoutes);
 app.use("/admin", adminRoutes);
 app.use("/submissions", submissionRoutes);
+app.use("/verification", verificationRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
