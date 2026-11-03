@@ -5,13 +5,22 @@ const { requireAuth, requireRole } = require("../middleware/auth");
 const { toUser } = require("../presenters/user");
 const { toAdminSubmissionSummary } = require("../presenters/submission");
 const { validateProfileChanges } = require("../validators/auth");
-const { validateQueueFilters } = require("../validators/submissions");
+const { STATUSES, validateQueueFilters } = require("../validators/submissions");
 
 const UUID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const router = express.Router();
 
 router.use(requireAuth, requireRole("ADMIN"));
+
+router.get("/stats", async (req, res) => {
+  const groups = await prisma.submission.groupBy({ by: ["status"], _count: { _all: true } });
+  // States with no submissions don't come back from the database, so they start at 0.
+  const byStatus = Object.fromEntries(STATUSES.map((status) => [status, 0]));
+  for (const group of groups) byStatus[group.status] = group._count._all;
+  const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+  res.json({ total, byStatus });
+});
 
 router.get("/submissions", async (req, res) => {
   const { status, q, page, pageSize } = validateQueueFilters(req.query);

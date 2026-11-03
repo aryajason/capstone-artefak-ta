@@ -1,0 +1,6 @@
+participant,task,seconds,errors
+P01,find room,48,0
+P02,find room,61,1
+P03,find room,39,0
+P04,find exit,52,2
+P05,find exit,44,0
