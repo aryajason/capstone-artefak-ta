@@ -7,6 +7,7 @@ const authRoutes = require("./routes/auth");
 const adminRoutes = require("./routes/admin");
 const submissionRoutes = require("./routes/submissions");
 const verificationRoutes = require("./routes/verification");
+const artifactRoutes = require("./routes/artifacts");
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
@@ -27,6 +28,7 @@ app.use("/auth", authRoutes);
 app.use("/admin", adminRoutes);
 app.use("/submissions", submissionRoutes);
 app.use("/verification", verificationRoutes);
+app.use("/artifacts", artifactRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

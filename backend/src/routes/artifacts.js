@@ -1,0 +1,84 @@
+const express = require("express");
+const prisma = require("../lib/prisma");
+const { AppError } = require("../lib/errors");
+const { optionalAuth } = require("../middleware/auth");
+const storage = require("../services/storage");
+const { canDownload, toArtifact } = require("../presenters/artifact");
+const { validateArtifactFilters } = require("../validators/submissions");
+
+const INCLUDE_ARTIFACT = { student: true, files: { orderBy: { uploadedAt: "asc" } }, code: true };
+
+const router = express.Router();
+
+router.use(optionalAuth);
+
+// Only verified artifacts. PRIVATE ones only for their owner and admins.
+function visibleTo(user) {
+  if (user?.role === "ADMIN") return { status: "VERIFIED" };
+  const allowed = [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }];
+  if (user) allowed.push({ studentId: user.id });
+  return { status: "VERIFIED", OR: allowed };
+}
+
+// Not verified and not allowed both answer 404, so a hidden artifact's existence isn't revealed.
+async function loadArtifact(req) {
+  const artifact = await prisma.submission.findFirst({
+    where: { id: req.params.id, ...visibleTo(req.user) },
+    include: INCLUDE_ARTIFACT,
+  });
+  if (!artifact) throw new AppError(404, "NOT_FOUND", "This artifact doesn't exist.");
+  return artifact;
+}
+
+router.get("/", async (req, res) => {
+  const { q, year, sort, page, pageSize } = validateArtifactFilters(req.query);
+  const contains = { contains: q, mode: "insensitive" };
+  const where = {
+    AND: [
+      visibleTo(req.user),
+      ...(year ? [{ year }] : []),
+      // Keywords match only whole, as typed or in lower case.
+      ...(q
+        ? [
+            {
+              OR: [
+                { title: contains },
+                { abstract: contains },
+                { advisor: contains },
+                { student: { name: contains } },
+                { keywords: { hasSome: [q, q.toLowerCase()] } },
+              ],
+            },
+          ]
+        : []),
+    ],
+  };
+
+  const [total, artifacts] = await prisma.$transaction([
+    prisma.submission.count({ where }),
+    prisma.submission.findMany({
+      where,
+      include: INCLUDE_ARTIFACT,
+      orderBy: sort === "title" ? { title: "asc" } : { code: { createdAt: "desc" } },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  res.json({ items: artifacts.map((artifact) => toArtifact(artifact, req.user)), page, pageSize, total });
+});
+
+router.get("/:id", async (req, res) => {
+  res.json(toArtifact(await loadArtifact(req), req.user));
+});
+
+router.get("/:id/files/:fileId/download", async (req, res) => {
+  const artifact = await loadArtifact(req);
+  const file = artifact.files.find((candidate) => candidate.id === req.params.fileId);
+  if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
+  if (!canDownload(artifact, req.user)) {
+    throw new AppError(401, "UNAUTHENTICATED", "Please log in to download this artifact.");
+  }
+  res.json(await storage.createDownloadLink(file));
+});
+
+module.exports = router;
