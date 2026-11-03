@@ -88,6 +88,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
   emailed code instead of the contract's link (`docs/api.md` updated; open question 12 resolved, no new table).
   186 backend tests pass; checked against the Docker backend and Mailpit. Guide:
   `docs/superpowers/plans/2026-11-03-password-reset.md`.
+- Week 9: `docs/decisions.md`, a log of the decisions and changes since `docs/plan.md`, newest first. Add an entry
+  whenever a decision changes.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
