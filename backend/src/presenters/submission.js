@@ -40,4 +40,18 @@ function toSubmission(submission) {
   };
 }
 
-module.exports = { toFile, toSubmission };
+// One row in a list: the SubmissionSummary object in docs/api.md. Needs _count.files loaded.
+function toSubmissionSummary(submission) {
+  return {
+    id: submission.id,
+    title: submission.title,
+    year: submission.year,
+    status: submission.status,
+    accessPolicy: submission.accessPolicy,
+    fileCount: submission._count.files,
+    createdAt: submission.createdAt,
+    updatedAt: submission.updatedAt,
+  };
+}
+
+module.exports = { toFile, toSubmission, toSubmissionSummary };

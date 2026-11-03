@@ -51,6 +51,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: steps 9–10, merged in PR #5; `feat/uploads` is deleted. The backend creates the MinIO bucket when it starts and stops with a clear message if MinIO is down; `POST /submissions`, `POST /submissions/:id/files`,
   `DELETE /submissions/:id/files/:fileId`, `POST /submissions/:id/submit`. Tests need `docker compose up -d`, and use a
   separate bucket `ta-artifacts-test`. Plan and Postman guide: `docs/superpowers/plans/2026-11-03-uploads.md`.
+- Week 9: deleted the merged branch `docs/progress-step-11` (local and GitHub).
+- Week 9: step 11, merged into `main`; `feat/my-submissions` is deleted. `GET /submissions/me` (with `status` and `q` filters)
+  and `GET /submissions/:id` (owner or admin). 154 backend tests pass; the Postman guide was run against the dev
+  server. Plan and guide: `docs/superpowers/plans/2026-11-03-my-submissions.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` and `cp backend/.env.example backend/.env`
@@ -62,8 +66,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): step 11, the student's submissions list and detail
-  (`GET /submissions/me` and `GET /submissions/:id` in `docs/api.md`). Run `docker compose up -d` first.
+- **Next session starts here:** Arya (backend): pick the next backend step after step 11. Run `docker compose up -d`
+  first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).
 - Davi (frontend), from real auth: `user.name` can now be `null`, but `Sidebar.tsx`, `AppLayout.tsx` and `Avatar`

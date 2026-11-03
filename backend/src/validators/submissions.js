@@ -3,6 +3,7 @@ const { failIfAny } = require("./auth");
 
 const MAX_FILE_BYTES = 104857600; // 100 MB
 const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
+const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 // Checked by extension, because browsers report file types inconsistently.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
@@ -62,8 +63,17 @@ function validateFile(body) {
   return { kind, fileName, sizeBytes, mimeType: text(body?.mimeType) || "application/octet-stream" };
 }
 
+// The filters of GET /submissions/me. Both are optional.
+function validateListFilters(query) {
+  const status = query.status || null;
+  if (status && !STATUSES.includes(status)) {
+    failIfAny({ status: `Status must be one of ${STATUSES.join(", ")}.` });
+  }
+  return { status, q: text(query.q) };
+}
+
 function fileTooLarge() {
   return new AppError(413, "FILE_TOO_LARGE", "A file can be at most 100 MB.");
 }
 
-module.exports = { MAX_FILE_BYTES, validateSubmission, validateFile, fileTooLarge };
+module.exports = { MAX_FILE_BYTES, validateSubmission, validateFile, validateListFilters, fileTooLarge };
