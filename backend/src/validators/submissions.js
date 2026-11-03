@@ -6,6 +6,7 @@ const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
 const ARTIFACT_SORTS = ["newest", "title"];
+const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "CODE_REVOKED", "CODE_CHECKED"];
 // Checked by extension, because browsers report file types inconsistently.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
@@ -125,6 +126,19 @@ function validateQueueFilters(query) {
   return { status, q: text(query.q), page, pageSize };
 }
 
+// The filters of GET /admin/audit-logs. An unknown submissionId just finds nothing.
+function validateAuditLogFilters(query) {
+  const action = query.action || null;
+  const details = {};
+  if (action && !AUDIT_ACTIONS.includes(action)) {
+    details.action = `Action must be one of ${AUDIT_ACTIONS.join(", ")}.`;
+  }
+  const { page, pageSize } = readPage(query, details);
+  failIfAny(details);
+
+  return { submissionId: text(query.submissionId) || null, action, page, pageSize };
+}
+
 // The filters of GET /artifacts.
 function validateArtifactFilters(query) {
   const year = query.year ? Number(query.year) : null;
@@ -159,6 +173,7 @@ module.exports = {
   validateListFilters,
   validateQueueFilters,
   validateArtifactFilters,
+  validateAuditLogFilters,
   validateRevisionNote,
   fileTooLarge,
 };

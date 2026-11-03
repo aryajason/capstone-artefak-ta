@@ -81,6 +81,9 @@ Update this at the end of every Claude Code session: what got done, what's next,
   (`backend/Dockerfile`), so `docker compose up --build` starts everything and runs the migration and seed.
   Upload and download links are signed for `MINIO_PUBLIC_URL` (open question 16 in `docs/api.md`). The root `.env`
   now needs `JWT_SECRET`. 179 backend tests pass; the Postman collection passes against the Docker backend.
+- Week 9: merged into `main`; `feat/audit-logs` is deleted. `GET /admin/audit-logs` with `submissionId` and `action` filters,
+  and an "Audit log of the submission" step in the Postman collection. 182 backend tests pass; the collection passes
+  against the Docker backend (31 requests, 45 checks). Guide: `docs/superpowers/plans/2026-11-03-audit-logs.md`.
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
@@ -96,7 +99,7 @@ Update this at the end of every Claude Code session: what got done, what's next,
 
 ## Next
 - **Next session starts here:** Arya (backend): pick the next backend step (left in the contract: password reset,
-  which needs a migration; P2 audit logs and verification history). Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
+  which needs a migration; P2 verification history). Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
   Run `docker compose up -d` first.
 - Davi reviews `docs/api.md` and answers its open questions.
 - Davi (frontend): change the fake user ids in `src/api/session.ts` to the ones in `docs/api.md` (Arya to ask).

@@ -5,7 +5,8 @@ const { requireAuth, requireRole } = require("../middleware/auth");
 const { toUser } = require("../presenters/user");
 const { toAdminSubmissionSummary } = require("../presenters/submission");
 const { validateProfileChanges } = require("../validators/auth");
-const { STATUSES, validateQueueFilters } = require("../validators/submissions");
+const { toAuditLog } = require("../presenters/audit-log");
+const { STATUSES, validateQueueFilters, validateAuditLogFilters } = require("../validators/submissions");
 
 const UUID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,6 +44,23 @@ router.get("/submissions", async (req, res) => {
     }),
   ]);
   res.json({ items: submissions.map(toAdminSubmissionSummary), page, pageSize, total });
+});
+
+router.get("/audit-logs", async (req, res) => {
+  const { submissionId, action, page, pageSize } = validateAuditLogFilters(req.query);
+  const where = { ...(submissionId && { submissionId }), ...(action && { action }) };
+
+  const [total, entries] = await prisma.$transaction([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      include: { actor: true, submission: true },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  res.json({ items: entries.map(toAuditLog), page, pageSize, total });
 });
 
 router.patch("/users/:id/profile", async (req, res) => {

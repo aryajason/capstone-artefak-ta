@@ -827,6 +827,37 @@
             "header": [],
             "url": "{{baseUrl}}/submissions/{{submissionId}}/verify"
           }
+        },
+        {
+          "name": "Audit log of the submission",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"submitted, sent back, submitted again, verified\", () => { pm.expect(body.total).to.eql(4); pm.expect(body.items[0].newStatus).to.eql(\"VERIFIED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/admin/audit-logs?submissionId={{submissionId}}"
+          }
         }
       ]
     },
