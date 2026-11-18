@@ -68,6 +68,10 @@
     {
       "key": "internalFileId",
       "value": ""
+    },
+    {
+      "key": "newFileId",
+      "value": ""
     }
   ],
   "item": [
@@ -771,14 +775,17 @@
           }
         },
         {
-          "name": "Student submits again",
+          "name": "Ask for a link for the new PDF",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"newFileId\", body.file.id);",
+                  "pm.collectionVariables.set(\"uploadUrl\", body.upload.url);"
                 ]
               }
             }
@@ -795,8 +802,130 @@
                 }
               ]
             },
-            "header": [],
-            "url": "{{baseUrl}}/submissions/{{submissionId}}/submit"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DOCUMENT\",\n  \"fileName\": \"postman-thesis-v2.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"sizeBytes\": 24\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "Upload the new PDF to MinIO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/pdf"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "%PDF-1.4 postman revised"
+            },
+            "url": "{{uploadUrl}}",
+            "description": "Goes straight to MinIO with the presigned link, as the browser will. No token."
+          }
+        },
+        {
+          "name": "Replace the old PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"only the new PDF is left\", () => pm.expect(body.files.map((file) => file.id)).to.eql([pm.collectionVariables.get(\"newFileId\")]));",
+                  "pm.collectionVariables.set(\"fileId\", pm.collectionVariables.get(\"newFileId\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newFileId\": \"{{newFileId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/replace"
+          }
+        },
+        {
+          "name": "Student submits again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"the change note is saved\", () => pm.expect(body.changeNote).to.eql(\"Uploaded the full PDF with the signed approval page.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"changeNote\": \"Uploaded the full PDF with the signed approval page.\"\n}"
+            }
           }
         },
         {
@@ -841,7 +970,11 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"submitted, sent back, submitted again, verified\", () => { pm.expect(body.total).to.eql(4); pm.expect(body.items[0].newStatus).to.eql(\"VERIFIED\"); });"
+                  "pm.test(\"submitted, sent back, PDF replaced, submitted again, verified\", () => { pm.expect(body.total).to.eql(5); pm.expect(body.items[0].newStatus).to.eql(\"VERIFIED\"); });",
+                  "const replaced = body.items.find((item) => item.action === \"FILE_REPLACED\");",
+                  "pm.test(\"the replace has the old and new file\", () => { pm.expect(replaced.details.old.fileName).to.eql(\"postman-thesis.pdf\"); pm.expect(replaced.details.new.fileName).to.eql(\"postman-thesis-v2.pdf\"); });",
+                  "const resubmit = body.items.find((item) => item.oldStatus === \"NEED_REVISION\");",
+                  "pm.test(\"the resubmit has the change note\", () => pm.expect(resubmit.details.changeNote).to.be.a(\"string\"));"
                 ]
               }
             }

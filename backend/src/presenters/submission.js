@@ -24,6 +24,7 @@ function toSubmission(submission) {
     status: submission.status,
     accessPolicy: submission.accessPolicy,
     revisionNote: submission.revisionNote,
+    changeNote: submission.changeNote,
     student: {
       id: student.id,
       name: student.name,

@@ -14,6 +14,7 @@ const {
   validateFile,
   validateListFilters,
   validateRevisionNote,
+  validateChangeNote,
   fileTooLarge,
 } = require("../validators/submissions");
 
@@ -239,14 +240,68 @@ router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
   res.status(204).end();
 });
 
+// During a revision, a new PDF takes the old one's place. The new one was added and uploaded first
+// (POST /submissions/:id/files), so the old one is only deleted once the new one has really arrived.
+router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
+  const submission = await loadOwnSubmission(req);
+  requireState(submission, ["NEED_REVISION"]);
+  const oldFile = findFile(submission, req.params.fileId);
+  const newFile = findFile(submission, req.body?.newFileId);
+  if (oldFile.kind !== "DOCUMENT" || newFile.kind !== "DOCUMENT" || oldFile.id === newFile.id) {
+    throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
+      newFileId: "Both files must be PDFs (DOCUMENT), and different ones.",
+    });
+  }
+
+  const size = await storage.getFileSize(newFile.storageKey);
+  if (size === null) {
+    throw new AppError(400, "FILE_NOT_UPLOADED", "The new PDF didn't finish uploading. Upload it again.", {
+      fileIds: [newFile.id],
+    });
+  }
+  if (size > MAX_FILE_BYTES) {
+    await storage.deleteFile(newFile.storageKey);
+    await prisma.artifactFile.delete({ where: { id: newFile.id } });
+    throw fileTooLarge();
+  }
+  const checksum = await storage.getFileChecksum(newFile.storageKey);
+
+  const [, , , updated] = await prisma.$transaction([
+    prisma.artifactFile.delete({ where: { id: oldFile.id } }),
+    prisma.artifactFile.update({ where: { id: newFile.id }, data: { sizeBytes: size, checksum } }),
+    prisma.auditLog.create({
+      data: {
+        submissionId: submission.id,
+        actorId: req.user.id,
+        action: "FILE_REPLACED",
+        details: {
+          old: { fileName: oldFile.fileName, checksum: oldFile.checksum },
+          new: { fileName: newFile.fileName, checksum },
+        },
+      },
+    }),
+    prisma.submission.findUnique({ where: { id: submission.id }, include: INCLUDE_ALL }),
+  ]);
+  await storage.deleteFile(oldFile.storageKey);
+  res.json(toSubmission(updated));
+});
+
 router.post("/:id/submit", studentOnly, async (req, res) => {
   const submission = await loadOwnSubmission(req);
   requireEditable(submission);
+  // A resubmit says what changed. The first submit needs no note.
+  const changeNote = submission.status === "NEED_REVISION" ? validateChangeNote(req.body) : null;
   const { files } = submission;
 
-  if (!files.some((file) => file.kind === "DOCUMENT")) {
+  const documents = files.filter((file) => file.kind === "DOCUMENT").length;
+  if (documents === 0) {
     throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
-      files: "A submission needs at least one DOCUMENT file.",
+      files: "A submission needs one DOCUMENT file (the thesis PDF).",
+    });
+  }
+  if (documents > 1) {
+    throw new AppError(400, "VALIDATION_ERROR", "Only one PDF is allowed. Replace the old PDF instead of adding another.", {
+      files: "Only one DOCUMENT file (PDF) is allowed. Replace the old one.",
     });
   }
 
@@ -269,15 +324,22 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
 
-  // The real file details are saved together with the new state.
-  const updated = await changeStatus(req, submission, "SUBMITTED", {
-    files: {
-      update: files.map((file, i) => ({
-        where: { id: file.id },
-        data: { sizeBytes: sizes[i], checksum: checksums[i] },
-      })),
+  // The real file details (and the change note) are saved together with the new state.
+  const updated = await changeStatus(
+    req,
+    submission,
+    "SUBMITTED",
+    {
+      ...(changeNote && { changeNote }),
+      files: {
+        update: files.map((file, i) => ({
+          where: { id: file.id },
+          data: { sizeBytes: sizes[i], checksum: checksums[i] },
+        })),
+      },
     },
-  });
+    changeNote && { changeNote },
+  );
 
   res.json(toSubmission(updated));
 });

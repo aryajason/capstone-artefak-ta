@@ -99,6 +99,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
   from MinIO (`inline`, `no-store`); the owner and `ADMIN` download other files through the backend too. No
   presigned download links are left. 189 backend tests pass; the Postman collection passes against the dev server
   (33 requests, 55 checks). See `docs/decisions.md` (2026-11-19).
+- 2026-11-19 (task B of 3), branch `feat/revision-pdf` (on top of `feat/view-only`): during a revision the student
+  replaces the thesis PDF (`POST /submissions/:id/files/:fileId/replace`, logged as `FILE_REPLACED`), a resubmit
+  needs a `changeNote` (new nullable column, migration `add_change_note`), and submit allows only one `DOCUMENT`.
+  192 backend tests pass; the Postman collection passes against the dev server (36 requests, 62 checks).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
@@ -113,8 +117,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): tasks B (revision replaces the PDF, with a change note) and C
-  (MinIO encryption) from the lecturer assistant's review.
+- **Next session starts here:** Arya (backend): task C (MinIO encryption) from the lecturer assistant's review.
+- Davi (frontend), from task B: the resubmit page needs a required "What did you change?" box (`changeNote`, max
+  1000 characters), and a "Replace PDF" action (add and upload the new PDF, then call `.../replace`). Show
+  `changeNote` and `FILE_REPLACED` entries on the admin's review page. Only one PDF per submission.
 - Davi (frontend), from task A: the repository is for logged-in users only. Remove `PublicLayout` and the visitor
   header from `/repository*`, drop `canDownload`/`LOGIN_REQUIRED` handling, and show the thesis PDF with react-pdf
   (no download button), sending the `Authorization` header. Datasets and source code: a download button only on
