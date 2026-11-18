@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { pipeline } = require("node:stream/promises");
 const {
   S3Client,
   HeadBucketCommand,
@@ -9,9 +10,9 @@ const {
   DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
+const { AppError } = require("../lib/errors");
 
 const UPLOAD_LINK_SECONDS = 600; // 10 minutes
-const DOWNLOAD_LINK_SECONDS = 600;
 
 function createClient(endpoint) {
   return new S3Client({
@@ -29,7 +30,7 @@ function createClient(endpoint) {
 
 // The backend's own connection to MinIO.
 const client = createClient(process.env.MINIO_ENDPOINT);
-// Upload and download links are opened by the browser, and the address is part of their signature.
+// Upload links are opened by the browser, and the address is part of their signature.
 // Inside Docker the backend uses minio:9000 but the browser needs localhost:9000, so links are signed
 // for MINIO_PUBLIC_URL. Outside Docker both are the same.
 const linkClient = createClient(process.env.MINIO_PUBLIC_URL || process.env.MINIO_ENDPOINT);
@@ -76,18 +77,26 @@ async function getFileChecksum(key) {
   return hash.digest("hex");
 }
 
-// What both download endpoints answer. The link makes the browser save the file under its original name.
-async function createDownloadLink(file) {
-  const command = new GetObjectCommand({
-    Bucket: process.env.MINIO_BUCKET,
-    Key: file.storageKey,
-    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+// Sends the file from MinIO through the backend to the browser, piece by piece, so no link to MinIO
+// is ever given out. "inline" shows a PDF in the page; "attachment" saves the file under its name.
+// no-store: the browser doesn't keep a copy.
+async function streamFile(res, file, { inline }) {
+  let object;
+  try {
+    object = await client.send(new GetObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: file.storageKey }));
+  } catch (err) {
+    // A draft's file whose upload never finished.
+    if (isNotFound(err)) throw new AppError(404, "NOT_FOUND", "This file hasn't been uploaded yet.");
+    throw err;
+  }
+  const disposition = inline ? "inline" : "attachment";
+  res.set({
+    "Content-Type": inline ? "application/pdf" : file.mimeType || "application/octet-stream",
+    "Content-Length": object.ContentLength,
+    "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    "Cache-Control": "no-store",
   });
-  return {
-    url: await getSignedUrl(linkClient, command, { expiresIn: DOWNLOAD_LINK_SECONDS }),
-    fileName: file.fileName,
-    expiresAt: new Date(Date.now() + DOWNLOAD_LINK_SECONDS * 1000),
-  };
+  await pipeline(object.Body, res);
 }
 
 function deleteFile(key) {
@@ -101,6 +110,6 @@ module.exports = {
   createUploadUrl,
   getFileSize,
   getFileChecksum,
-  createDownloadLink,
+  streamFile,
   deleteFile,
 };

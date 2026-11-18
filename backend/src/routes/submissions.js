@@ -114,9 +114,19 @@ router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res
   res.json(toSubmission(await loadReadableSubmission(req)));
 });
 
+// The thesis PDF, shown in the page (the admin reads it before verifying).
+router.get("/:id/files/:fileId/view", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  const file = findFile(await loadReadableSubmission(req), req.params.fileId);
+  if (file.kind !== "DOCUMENT") {
+    throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed. Download the other files.");
+  }
+  await storage.streamFile(res, file, { inline: true });
+});
+
+// Any file, saved by the browser. The backend sends it, so no link to MinIO is given out.
 router.get("/:id/files/:fileId/download", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
-  const submission = await loadReadableSubmission(req);
-  res.json(await storage.createDownloadLink(findFile(submission, req.params.fileId)));
+  const file = findFile(await loadReadableSubmission(req), req.params.fileId);
+  await storage.streamFile(res, file, { inline: false });
 });
 
 router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
