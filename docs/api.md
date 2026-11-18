@@ -194,6 +194,8 @@ the token.
   | `OTHER` | `.pdf`, `.zip`, `.png`, `.jpg`, `.jpeg`, `.mp4` |
 
 - The server makes the storage key: `submissions/<submissionId>/<uuid>-<fileName>`.
+- Files are stored encrypted (SSE-S3, AES-256, MinIO's default bucket encryption). Nothing changes for the
+  frontend: uploads and views work the same.
 - Upload links are MinIO presigned URLs that are valid for **10 minutes**. There are no download links: the
   backend streams files itself (see [Who can see and view what](#who-can-see-and-view-what)).
 - The SHA-256 `checksum` is computed by the backend when the student submits. Until then it is `null`.

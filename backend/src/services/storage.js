@@ -4,6 +4,7 @@ const {
   S3Client,
   HeadBucketCommand,
   CreateBucketCommand,
+  PutBucketEncryptionCommand,
   PutObjectCommand,
   HeadObjectCommand,
   GetObjectCommand,
@@ -39,6 +40,9 @@ function isNotFound(err) {
   return err.$metadata?.httpStatusCode === 404;
 }
 
+// Creates the bucket if it's missing, and turns on default encryption: MinIO encrypts every file
+// stored in it (SSE-S3, AES-256) with MINIO_KMS_SECRET_KEY, and decrypts it when it's read.
+// Runs at every start; setting it again changes nothing.
 async function ensureBucket() {
   const Bucket = process.env.MINIO_BUCKET;
   try {
@@ -47,6 +51,14 @@ async function ensureBucket() {
     if (!isNotFound(err)) throw err;
     await client.send(new CreateBucketCommand({ Bucket }));
   }
+  await client.send(
+    new PutBucketEncryptionCommand({
+      Bucket,
+      ServerSideEncryptionConfiguration: {
+        Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }],
+      },
+    }),
+  );
 }
 
 function createUploadUrl(key, contentType) {
