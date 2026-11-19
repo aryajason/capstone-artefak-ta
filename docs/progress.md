@@ -94,6 +94,11 @@ Update this at the end of every Claude Code session: what got done, what's next,
   checks and revokes, newest first, in pages (open question 11 resolved). The seed adds 3 checks by Sari, and the
   Postman collection has a "Check history" step in folder 5. 189 backend tests pass; the collection passes against
   the Docker backend (32 requests, 47 checks). Guide: `docs/superpowers/plans/2026-11-03-verification-history.md`.
+- 2026-11-19 (lecturer assistant's review, task A of 3), branch `feat/view-only`: no anonymous visitors, and files are
+  view-only. `/artifacts` needs a login; the thesis PDF is shown through new `/view` endpoints that stream it
+  from MinIO (`inline`, `no-store`); the owner and `ADMIN` download other files through the backend too. No
+  presigned download links are left. 189 backend tests pass; the Postman collection passes against the dev server
+  (33 requests, 55 checks). See `docs/decisions.md` (2026-11-19).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env`
@@ -108,8 +113,12 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): every endpoint in `docs/api.md` is built. Pick the next backend
-  step with the group.
+- **Next session starts here:** Arya (backend): tasks B (revision replaces the PDF, with a change note) and C
+  (MinIO encryption) from the lecturer assistant's review.
+- Davi (frontend), from task A: the repository is for logged-in users only. Remove `PublicLayout` and the visitor
+  header from `/repository*`, drop `canDownload`/`LOGIN_REQUIRED` handling, and show the thesis PDF with react-pdf
+  (no download button), sending the `Authorization` header. Datasets and source code: a download button only on
+  the owner's and the admin's pages (`GET /submissions/:id/files/:fileId/download`). Details in `docs/api.md`.
 - Davi (frontend): forgot password changed in `docs/api.md`. It's now a 6-digit code, not a link: the page has two
   steps (email, then code and new password), like the registration code page, with the same error codes. Everyone with an existing root `.env` must add `JWT_SECRET` (see `.env.example`).
   Run `docker compose up -d` first.

@@ -15,11 +15,7 @@ before(async () => {
   await storage.client.send(new PutObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: KEY, Body: "hello" }));
 });
 
-test("links are signed for MINIO_PUBLIC_URL and open from there", async () => {
-  const link = await storage.createDownloadLink({ storageKey: KEY, fileName: "link.pdf" });
-  assert.ok(link.url.startsWith("http://127.0.0.1:9000/"), link.url);
-  assert.equal(await (await fetch(link.url)).text(), "hello");
-
+test("upload links are signed for MINIO_PUBLIC_URL", async () => {
   const uploadUrl = await storage.createUploadUrl(KEY, "application/pdf");
   assert.ok(uploadUrl.startsWith("http://127.0.0.1:9000/"), uploadUrl);
 });

@@ -661,14 +661,17 @@
           }
         },
         {
-          "name": "Admin downloads the file",
+          "name": "Admin views the PDF",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
                 ]
               }
             }
@@ -686,7 +689,7 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/download"
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/view"
           }
         },
         {
@@ -978,107 +981,10 @@
       ]
     },
     {
-      "name": "6. Public repository (no token)",
+      "name": "6. Repository (logged in)",
       "item": [
         {
-          "name": "Search",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"finds something\", () => pm.expect(body.total).to.be.above(0));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts?q=climate"
-          }
-        },
-        {
-          "name": "Open Maya's thesis (PUBLIC)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.collectionVariables.set(\"publicFileId\", body.files[0].id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382"
-          }
-        },
-        {
-          "name": "Download Maya's thesis",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"has a link\", () => pm.expect(body.url).to.be.a(\"string\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/{{publicFileId}}/download"
-          }
-        },
-        {
-          "name": "Open Laras's thesis (INTERNAL)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"visitors must log in to download\", () => pm.expect(body.downloadBlockedReason).to.eql(\"LOGIN_REQUIRED\"));",
-                  "pm.collectionVariables.set(\"internalFileId\", body.files[0].id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10"
-          }
-        },
-        {
-          "name": "Download it without logging in",
+          "name": "Search without logging in",
           "event": [
             {
               "listen": "test",
@@ -1096,18 +1002,20 @@
               "type": "noauth"
             },
             "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/download"
+            "url": "{{baseUrl}}/artifacts?q=climate"
           }
         },
         {
-          "name": "Download it as Dimas",
+          "name": "Search as Dimas",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"finds something\", () => pm.expect(body.total).to.be.above(0));"
                 ]
               }
             }
@@ -1125,7 +1033,155 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/download"
+            "url": "{{baseUrl}}/artifacts?q=climate"
+          }
+        },
+        {
+          "name": "Open Maya's thesis (PUBLIC)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"publicFileId\", body.files.find((file) => file.kind === \"DOCUMENT\").id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382"
+          }
+        },
+        {
+          "name": "View Maya's thesis PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/{{publicFileId}}/view"
+          }
+        },
+        {
+          "name": "Open Laras's thesis (INTERNAL) as Sari",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"internalFileId\", body.files.find((file) => file.kind === \"DOCUMENT\").id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facultyToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10"
+          }
+        },
+        {
+          "name": "View it without logging in",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/view"
+          }
+        },
+        {
+          "name": "View it as Sari",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facultyToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/view"
           }
         }
       ]

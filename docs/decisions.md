@@ -5,6 +5,23 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 **Add an entry here whenever we make or change a decision.**
 
+## 2026-11-19
+
+- **No anonymous visitors; files are view-only** (the lecturer assistant's review).
+  - Every repository endpoint (`/artifacts`) needs a login, any role; no token answers `401`. Any logged-in user
+    sees every `VERIFIED` artifact except `PRIVATE` ones, which stay for the owner and `ADMIN`. `PUBLIC` and
+    `INTERNAL` now mean the same; the enum keeps both, so no migration.
+  - Other users can only *view* the thesis PDF: `GET /artifacts/:id/files/:fileId/view`. The backend streams it
+    from MinIO with `Content-Disposition: inline` and `Cache-Control: no-store`, so there is no link to share.
+    Datasets and source code are only for the owner and `ADMIN`.
+  - The owner and `ADMIN` view the PDF through `GET /submissions/:id/files/:fileId/view` and download any file
+    through `GET /submissions/:id/files/:fileId/download`; both are streamed by the backend too.
+  - The frontend shows the PDF with react-pdf and no download button (Davi).
+  - Why: theses shouldn't be readable by anyone without an account, or copied around through download links.
+  - Replaced: visitors browsing the repository, `INTERNAL` meaning "visitors see it but can't download it", the
+    `canDownload` and `downloadBlockedReason` fields, and all 10-minute presigned download links (upload links stay).
+    A determined user can still save what their browser shows; view-only only removes the easy ways.
+
 ## 2026-11-03
 
 - **The check history shows only checks of codes that exist.** A wrong code isn't logged.

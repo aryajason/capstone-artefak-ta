@@ -12,7 +12,7 @@
 3. [Rules the backend enforces](#rules-the-backend-enforces)
 4. [Shared objects](#shared-objects)
 5. Endpoints: [Auth](#auth) · [Student submissions](#student-submissions) · [Admin](#admin) ·
-   [Faculty admin](#faculty-admin) · [Public repository](#public-repository) · [Health](#health)
+   [Faculty admin](#faculty-admin) · [Repository](#repository) · [Health](#health)
 6. [Open questions](#open-questions)
 
 ## Conventions
@@ -27,7 +27,7 @@ endpoint: the frontend logs out by forgetting the token.
 
 | Label | Meaning |
 | --- | --- |
-| Public | No token needed. If a token is sent, the backend uses it (e.g. to show more repository results). |
+| Public | No token needed (login, registration, password reset and health only). |
 | Logged in | Any valid token, any role. |
 | `STUDENT` (owner) | A student, and only for their own submissions. |
 | `ADMIN` | Admin role only. |
@@ -111,6 +111,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | PATCH | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail (resubmit), Review submission (edit metadata) | P1 |
 | POST | `/submissions/:id/files` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | DELETE | `/submissions/:id/files/:fileId` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| GET | `/submissions/:id/files/:fileId/view` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | GET | `/submissions/:id/files/:fileId/download` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | POST | `/submissions/:id/submit` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | GET | `/admin/stats` | `ADMIN` | Admin dashboard | P1 |
@@ -122,9 +123,9 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | POST | `/verification/check` | `FACULTY_ADMIN` | Check confirmation code | P1 |
 | PATCH | `/verification/:code/revoke` | `FACULTY_ADMIN` | Check confirmation code | P1 |
 | GET | `/verification/history` | `FACULTY_ADMIN` | Faculty dashboard | P2 |
-| GET | `/artifacts` | Public | Public repository search | P1 |
-| GET | `/artifacts/:id` | Public | Artifact detail | P1 |
-| GET | `/artifacts/:id/files/:fileId/download` | Public | Artifact detail | P1 |
+| GET | `/artifacts` | Logged in | Repository search | P1 |
+| GET | `/artifacts/:id` | Logged in | Artifact detail | P1 |
+| GET | `/artifacts/:id/files/:fileId/view` | Logged in | Artifact detail | P1 |
 | GET | `/health` | Public | none (checks the backend is up; already built) | done |
 
 ## Rules the backend enforces
@@ -146,20 +147,31 @@ log entry (and the confirmation code, when verifying), is saved in one `prisma.$
 - `revisionNote` keeps the admin's latest note through the resubmission, so the admin can see what was asked for.
   It is cleared when the submission is verified.
 
-### Who can see and download what
+### Who can see and view what
 
-Only `VERIFIED` artifacts appear in the public repository (`/artifacts`). Other states, including `REVOKED`, answer
-`404` there.
+There are no anonymous visitors: every repository endpoint (`/artifacts`) needs a login, any role. No token
+answers `401`. Only `VERIFIED` artifacts appear there. Other states, including `REVOKED`, answer `404`.
 
-| `accessPolicy` | Visitor (no token) | Logged in, any role | Owner or `ADMIN` |
-| --- | --- | --- | --- |
-| `PUBLIC` | Listed, can download | Listed, can download | Listed, can download |
-| `INTERNAL` | Listed, **cannot** download (`canDownload: false`, reason `LOGIN_REQUIRED`) | Listed, can download | Listed, can download |
-| `PRIVATE` | Not listed (`404`) | Not listed (`404`) | Listed, can download |
+| `accessPolicy` | Logged in, any role | Owner or `ADMIN` |
+| --- | --- | --- |
+| `PUBLIC` | Listed, can view the thesis PDF | Listed, can view the thesis PDF |
+| `INTERNAL` | Listed, can view the thesis PDF | Listed, can view the thesis PDF |
+| `PRIVATE` | Not listed (`404`) | Listed, can view the thesis PDF |
 
-Separately, the owner and `ADMIN` can download a submission's files **in any state** through
-`/submissions/:id/files/:fileId/download`, because the admin has to read the files before verifying them
-(see open question 2).
+`PUBLIC` and `INTERNAL` now mean the same thing (any logged-in user). The enum keeps both values so no migration
+is needed.
+
+**Files are view-only.** No download link is ever given out:
+- In the repository, only `DOCUMENT` files (the thesis PDF) can be viewed, through
+  `GET /artifacts/:id/files/:fileId/view`. The backend streams the PDF itself. Any other file kind answers `403`.
+- Datasets, source code and other files are only for the owner and `ADMIN`, in any state, through
+  `GET /submissions/:id/files/:fileId/download`. They can also view the thesis PDF in any state through
+  `GET /submissions/:id/files/:fileId/view`, because the admin has to read it before verifying.
+
+**For the frontend (Davi).** Show the PDF with `react-pdf`, with no download button. The view endpoints need the
+`Authorization` header, so pass it to react-pdf (`file={{ url, httpHeaders: { Authorization: `Bearer ${token}` } }}`)
+or fetch the bytes through `src/api/` and give react-pdf the data. A plain `<a href>` or `<iframe>` won't send
+the token.
 
 ### Files
 
@@ -178,7 +190,8 @@ Separately, the owner and `ADMIN` can download a submission's files **in any sta
   | `OTHER` | `.pdf`, `.zip`, `.png`, `.jpg`, `.jpeg`, `.mp4` |
 
 - The server makes the storage key: `submissions/<submissionId>/<uuid>-<fileName>`.
-- Upload and download links are MinIO presigned URLs that are valid for **10 minutes**.
+- Upload links are MinIO presigned URLs that are valid for **10 minutes**. There are no download links: the
+  backend streams files itself (see [Who can see and view what](#who-can-see-and-view-what)).
 - The SHA-256 `checksum` is computed by the backend when the student submits. Until then it is `null`.
 
 ### Upload flow, step by step
@@ -282,8 +295,8 @@ submission is verified.
 }
 ```
 
-**Artifact.** A verified submission as the public repository shows it. It has no email, NIM or confirmation code.
-`downloadBlockedReason` is `null` when `canDownload` is `true`, otherwise `LOGIN_REQUIRED`.
+**Artifact.** A verified submission as the repository shows it. It has no email, NIM or confirmation code.
+`files` lists every file, but only the `DOCUMENT` ones can be viewed by other users.
 
 ```json
 {
@@ -306,9 +319,7 @@ submission is verified.
       "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
       "uploadedAt": "2026-09-18T07:20:11.000Z"
     }
-  ],
-  "canDownload": false,
-  "downloadBlockedReason": "LOGIN_REQUIRED"
+  ]
 }
 ```
 
@@ -826,24 +837,32 @@ Response `204 No Content`, with no body.
 
 Errors: `401`, `403`, `404`, `409 INVALID_STATE`.
 
+### GET /submissions/:id/files/:fileId/view
+
+**Who:** `STUDENT` (owner), `ADMIN`, any state · **Pages:** Submission detail, Review submission · **P1**
+
+Shows a `DOCUMENT` file (the thesis PDF) in the page. The answer is the PDF itself, not JSON, with the headers
+`Content-Type: application/pdf`, `Content-Disposition: inline` and `Cache-Control: no-store`. Show it with
+react-pdf (see [Who can see and view what](#who-can-see-and-view-what)).
+
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
+
+Response `200 OK`: the PDF.
+
+Errors: `401`, `403` (not the owner, or not a `DOCUMENT`), `404`.
+
 ### GET /submissions/:id/files/:fileId/download
 
 **Who:** `STUDENT` (owner), `ADMIN`, any state · **Pages:** Submission detail, Review submission · **P1**
 
-Returns a 10-minute download link. The answer is JSON rather than a redirect, so the frontend can send the
-`Authorization` header and then open the link. The link makes the browser save the file under its original name.
+Any file of the submission (datasets, source code, ...). The answer is the file itself, not JSON, with
+`Content-Disposition: attachment` (the browser saves it under its original name) and `Cache-Control: no-store`.
+The backend streams it from MinIO, so no link is given out. Because it needs the `Authorization` header, the
+frontend fetches it through `src/api/` and saves the result as a file.
 
-Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15/download`
 
-Response `200 OK`:
-
-```json
-{
-  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=def456",
-  "fileName": "skripsi-maya-chen.pdf",
-  "expiresAt": "2026-09-19T03:10:00.000Z"
-}
-```
+Response `200 OK`: the file.
 
 Errors: `401`, `403`, `404`.
 
@@ -1281,7 +1300,7 @@ Errors: `400 VALIDATION_ERROR` (empty code), `401`, `403`, `404 CODE_NOT_FOUND`:
 **Who:** `FACULTY_ADMIN` · **Page:** Check confirmation code · **P1**
 
 In one transaction: sets the code to `REVOKED` (with `revokedAt` and `revokedById`), sets the submission to
-`REVOKED` (which removes it from the public repository), and writes a `CODE_REVOKED` audit log entry with the
+`REVOKED` (which removes it from the repository), and writes a `CODE_REVOKED` audit log entry with the
 reason. A reason is required (10–500 characters).
 
 Request: `PATCH /verification/TA-8F3K-Q7XM-2PHD/revoke`
@@ -1383,15 +1402,14 @@ Errors: `401`, `403`.
 
 ---
 
-## Public repository
+## Repository
 
-These endpoints work without a token. If a valid token is sent, the backend uses it for the visibility rules in
-[Who can see and download what](#who-can-see-and-download-what). An invalid or expired token is answered with
-`401`, not silently ignored, so the frontend knows to log out.
+These endpoints need a login (any role). No token, or an invalid or expired one, answers `401`. What each user
+sees follows [Who can see and view what](#who-can-see-and-view-what).
 
 ### GET /artifacts
 
-**Who:** Public · **Page:** Public repository search · **P1**
+**Who:** Logged in · **Page:** Repository search · **P1**
 
 Searches verified artifacts the caller may see. Paged. Optional filters:
 - `q`: searches the title, abstract, keywords, the student's name and the advisor
@@ -1425,9 +1443,7 @@ Response `200 OK`: a page of Artifact objects.
           "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
           "uploadedAt": "2026-09-18T07:20:11.000Z"
         }
-      ],
-      "canDownload": true,
-      "downloadBlockedReason": null
+      ]
     }
   ],
   "page": 1,
@@ -1436,15 +1452,15 @@ Response `200 OK`: a page of Artifact objects.
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (bad year or page numbers), `401` (invalid token sent).
+Errors: `400 VALIDATION_ERROR` (bad year or page numbers), `401`.
 
 ### GET /artifacts/:id
 
-**Who:** Public · **Page:** Artifact detail · **P1**
+**Who:** Logged in · **Page:** Artifact detail · **P1**
 
 One Artifact. Answers `404` if it isn't `VERIFIED` or the caller may not see it, so its existence isn't revealed.
 
-Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382` (no token, for an `INTERNAL` artifact)
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382` (an `INTERNAL` artifact)
 
 Response `200 OK`:
 
@@ -1469,34 +1485,27 @@ Response `200 OK`:
       "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
       "uploadedAt": "2026-09-18T07:20:11.000Z"
     }
-  ],
-  "canDownload": false,
-  "downloadBlockedReason": "LOGIN_REQUIRED"
+  ]
 }
 ```
 
-Errors: `401` (invalid token sent), `404 NOT_FOUND`.
+Errors: `401`, `404 NOT_FOUND`.
 
-### GET /artifacts/:id/files/:fileId/download
+### GET /artifacts/:id/files/:fileId/view
 
-**Who:** Public, subject to the access policy · **Page:** Artifact detail · **P1**
+**Who:** Logged in, subject to the access policy · **Page:** Artifact detail · **P1**
 
-Returns a 10-minute download link, only if the artifact is `VERIFIED` and the access policy allows the caller.
+Shows the thesis PDF in the page. View only: there is no download link. The answer is the PDF itself, not JSON,
+with `Content-Type: application/pdf`, `Content-Disposition: inline` and `Cache-Control: no-store`. Show it with
+react-pdf and no download button (see [Who can see and view what](#who-can-see-and-view-what)).
 
-Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
 
-Response `200 OK`:
+Response `200 OK`: the PDF.
 
-```json
-{
-  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=789ghi",
-  "fileName": "skripsi-maya-chen.pdf",
-  "expiresAt": "2026-10-30T04:20:00.000Z"
-}
-```
-
-Errors: `401 UNAUTHENTICATED` (an `INTERNAL` artifact and no token: the frontend sends the visitor to log in),
-`404 NOT_FOUND` (not verified, `PRIVATE` and not the owner or an admin, or no such file).
+Errors: `401 UNAUTHENTICATED` (no token), `403 FORBIDDEN` (not a `DOCUMENT`: datasets and source code are only
+for the owner and admins), `404 NOT_FOUND` (not verified, `PRIVATE` and not the owner or an admin, or no such
+file).
 
 ---
 
@@ -1528,8 +1537,13 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 1. **Repository visibility.** A visitor can *see* an `INTERNAL` artifact's title and abstract but not download it;
    `PRIVATE` artifacts are hidden from everyone except the owner and admins. Or should `INTERNAL` be hidden from
    visitors entirely?
+   **Changed (lecturer assistant's review):** there are no visitors. Every repository endpoint needs a login,
+   `PUBLIC` and `INTERNAL` both mean any logged-in user, and files are view-only (see
+   [Who can see and view what](#who-can-see-and-view-what)).
 2. **"Only VERIFIED is downloadable."** This draft applies that rule to the public repository only. The owner and
    `ADMIN` can download files in any state, because the admin has to read a thesis before verifying it. OK?
+   **Changed (lecturer assistant's review):** other users only *view* the thesis PDF of a `VERIFIED` artifact.
+   The owner and `ADMIN` view or download any file in any state, streamed by the backend.
 3. **Revoking.** Revoking a code also sets the submission to `REVOKED`, and that is final (no un-revoke, no
    resubmit). OK?
 4. **"Admins" for `PRIVATE`.** Does that mean only `ADMIN`, or `FACULTY_ADMIN` too? This draft says only `ADMIN`.
@@ -1544,10 +1558,10 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 8. `PATCH /submissions/:id/verify` now only verifies. Sending back for revision is a separate
    `PATCH /submissions/:id/request-revision`.
 9. `GET /artifacts/:id/download` became `GET /artifacts/:id/files/:fileId/download`, because a submission can have
-   several files.
+   several files. It is now `GET /artifacts/:id/files/:fileId/view` (view only).
 10. Endpoints added that the checklist didn't list: `GET /auth/me`, `PATCH /submissions/:id`,
     `POST /submissions/:id/files`, `DELETE /submissions/:id/files/:fileId`,
-    `GET /submissions/:id/files/:fileId/download`.
+    `GET /submissions/:id/files/:fileId/download`, `GET /submissions/:id/files/:fileId/view`.
 
 **Schema and backend details**
 
@@ -1568,7 +1582,7 @@ Davi: please answer these (agree, or change the contract) before we remove the D
     (`http://localhost:9000`), not the container name (`http://minio:9000`), because the address is part of the
     signature. That probably means a second setting such as `MINIO_PUBLIC_URL`.
     **Resolved (step 19):** links are signed for `MINIO_PUBLIC_URL`, which `docker-compose.yml` sets to
-    `http://localhost:9000`.
+    `http://localhost:9000`. Since the view-only change, only upload links are presigned.
 
 **Registration and profile**
 

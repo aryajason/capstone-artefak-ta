@@ -1,4 +1,3 @@
-const crypto = require("node:crypto");
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -96,14 +95,12 @@ test("the demo has submissions in every state, with codes, history and real file
     .sort();
   assert.deepEqual(sariEntries, ["CODE_CHECKED", "CODE_CHECKED", "CODE_CHECKED", "CODE_REVOKED"]);
 
-  // Maya's verified thesis is the one in the docs/api.md examples, and its file really downloads.
+  // Maya's verified thesis is the one in the docs/api.md examples, and its file is really in MinIO.
   const maya = submissions.find((submission) => submission.id === "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382");
   assert.equal(maya.code.code, "TA-8F3K-Q7XM-2PHD");
   const [file] = maya.files;
-  const link = await storage.createDownloadLink(file);
-  const content = Buffer.from(await (await fetch(link.url)).arrayBuffer());
-  assert.equal(content.length, file.sizeBytes);
-  assert.equal(crypto.createHash("sha256").update(content).digest("hex"), file.checksum);
+  assert.equal(await storage.getFileSize(file.storageKey), file.sizeBytes);
+  assert.equal(await storage.getFileChecksum(file.storageKey), file.checksum);
 
   const demoLogin = await login("dimas@mail.ugm.ac.id", DEMO_PASSWORD);
   assert.equal(demoLogin.status, 200);

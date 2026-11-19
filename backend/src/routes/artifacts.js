@@ -1,23 +1,22 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
-const { optionalAuth } = require("../middleware/auth");
+const { requireAuth } = require("../middleware/auth");
 const storage = require("../services/storage");
-const { canDownload, toArtifact } = require("../presenters/artifact");
+const { toArtifact } = require("../presenters/artifact");
 const { validateArtifactFilters } = require("../validators/submissions");
 
 const INCLUDE_ARTIFACT = { student: true, files: { orderBy: { uploadedAt: "asc" } }, code: true };
 
 const router = express.Router();
 
-router.use(optionalAuth);
+// Every role must log in; there are no anonymous visitors.
+router.use(requireAuth);
 
-// Only verified artifacts. PRIVATE ones only for their owner and admins.
+// Only verified artifacts. PUBLIC and INTERNAL: any logged-in user. PRIVATE: only the owner and admins.
 function visibleTo(user) {
-  if (user?.role === "ADMIN") return { status: "VERIFIED" };
-  const allowed = [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }];
-  if (user) allowed.push({ studentId: user.id });
-  return { status: "VERIFIED", OR: allowed };
+  if (user.role === "ADMIN") return { status: "VERIFIED" };
+  return { status: "VERIFIED", OR: [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }, { studentId: user.id }] };
 }
 
 // Not verified and not allowed both answer 404, so a hidden artifact's existence isn't revealed.
@@ -64,21 +63,23 @@ router.get("/", async (req, res) => {
       take: pageSize,
     }),
   ]);
-  res.json({ items: artifacts.map((artifact) => toArtifact(artifact, req.user)), page, pageSize, total });
+  res.json({ items: artifacts.map((artifact) => toArtifact(artifact)), page, pageSize, total });
 });
 
 router.get("/:id", async (req, res) => {
-  res.json(toArtifact(await loadArtifact(req), req.user));
+  res.json(toArtifact(await loadArtifact(req)));
 });
 
-router.get("/:id/files/:fileId/download", async (req, res) => {
+// View only: the thesis PDF is shown in the page, never handed out as a link. Datasets and source code
+// stay with the owner and admins (GET /submissions/:id/files/:fileId/download).
+router.get("/:id/files/:fileId/view", async (req, res) => {
   const artifact = await loadArtifact(req);
   const file = artifact.files.find((candidate) => candidate.id === req.params.fileId);
   if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
-  if (!canDownload(artifact, req.user)) {
-    throw new AppError(401, "UNAUTHENTICATED", "Please log in to download this artifact.");
+  if (file.kind !== "DOCUMENT") {
+    throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed.");
   }
-  res.json(await storage.createDownloadLink(file));
+  await storage.streamFile(res, file, { inline: true });
 });
 
 module.exports = router;
