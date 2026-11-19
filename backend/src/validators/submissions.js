@@ -6,7 +6,7 @@ const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
 const ARTIFACT_SORTS = ["newest", "title"];
-const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "CODE_REVOKED", "CODE_CHECKED"];
+const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "FILE_REPLACED", "CODE_REVOKED", "CODE_CHECKED"];
 // Checked by extension, because browsers report file types inconsistently.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
@@ -152,6 +152,15 @@ function validateArtifactFilters(query) {
   return { q: text(query.q), year, sort, page, pageSize };
 }
 
+// What the student changed, required when resubmitting after a revision request.
+function validateChangeNote(body) {
+  const changeNote = text(body?.changeNote);
+  if (changeNote.length < 1 || changeNote.length > 1000) {
+    failIfAny({ changeNote: "Say what you changed, in 1 to 1000 characters." });
+  }
+  return changeNote;
+}
+
 function validateRevisionNote(body) {
   const revisionNote = text(body?.revisionNote);
   if (revisionNote.length < 10 || revisionNote.length > 2000) {
@@ -176,5 +185,6 @@ module.exports = {
   validateArtifactFilters,
   validateAuditLogFilters,
   validateRevisionNote,
+  validateChangeNote,
   fileTooLarge,
 };

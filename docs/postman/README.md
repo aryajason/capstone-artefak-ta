@@ -25,7 +25,7 @@ From the command line: `npx newman run docs/postman/artefak-ta.postman_collectio
 | 1. Log in | Maya, Rizky, Sari, Dimas | Saves `mayaToken`, `adminToken`, `facultyToken`, `demoToken` |
 | 2. Register and verify | A new student | Registers `student<time>@mail.ugm.ac.id`, reads the code from Mailpit's API, verifies, logs in, fills in the profile |
 | 3. Upload flow | The new student | Draft, upload link, PUT straight to MinIO, submit |
-| 4. Admin review | Rizky, then the student | Stats, queue, open, view the PDF, send back, edit, submit again, verify (saves `code`) |
+| 4. Admin review | Rizky, then the student | Stats, queue, open, view the PDF, send back, edit the title, upload a new PDF and replace the old one, submit again with a change note, verify (saves `code`), audit log (checks `FILE_REPLACED` and the note) |
 | 5. Faculty | Sari | Checks the new code, revokes it, then sees both in her check history |
 | 6. Repository (logged in) | Dimas, Sari | Search (`401` without a token), Maya's `PUBLIC` thesis and its PDF as Dimas, Laras's `INTERNAL` one as Sari (viewing it without a token is `401`). Each PDF check looks for `application/pdf`, `inline` and `no-store` |
 

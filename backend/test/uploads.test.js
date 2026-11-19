@@ -207,7 +207,7 @@ test("deleting works in NEED_REVISION, and not after submitting", async () => {
 const HELLO_SHA256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"; // of "hello world"
 const putFile = (upload, content = "hello world") =>
   fetch(upload.url, { method: "PUT", headers: upload.headers, body: content });
-const submit = (student, submissionId) => post(student, `/submissions/${submissionId}/submit`);
+const submit = (student, submissionId, body) => post(student, `/submissions/${submissionId}/submit`, body);
 
 test("the whole flow: create, upload, submit", async () => {
   const student = await createUser();
@@ -232,18 +232,102 @@ test("the whole flow: create, upload, submit", async () => {
   assert.equal(logs[0].submissionId, created.body.id);
 });
 
-test("a NEED_REVISION submission can be sent again and keeps its note", async () => {
+test("a NEED_REVISION submission is sent again with a change note, and keeps the admin's note", async () => {
   const student = await createUser();
   const submission = await createSubmission(student, "NEED_REVISION");
   await prisma.submission.update({ where: { id: submission.id }, data: { revisionNote: "Add the signed page." } });
   const { body } = await addFile(student, submission);
   await putFile(body.upload);
 
-  const res = await submit(student, submission.id);
+  for (const note of [undefined, "   ", "x".repeat(1001)]) {
+    const refused = await submit(student, submission.id, { changeNote: note });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.error.code, "VALIDATION_ERROR");
+    assert.ok(refused.body.error.details.changeNote);
+  }
+
+  const res = await submit(student, submission.id, { changeNote: "  Added the signed approval page.  " });
 
   assert.equal(res.status, 200);
   assert.equal(res.body.status, "SUBMITTED");
   assert.equal(res.body.revisionNote, "Add the signed page.");
+  assert.equal(res.body.changeNote, "Added the signed approval page.");
+  const log = await prisma.auditLog.findFirst({ where: { submissionId: submission.id, action: "STATUS_CHANGE" } });
+  assert.equal(log.oldStatus, "NEED_REVISION");
+  assert.deepEqual(log.details, { changeNote: "Added the signed approval page." });
+});
+
+test("submitting with two PDFs gets 400: replace the old one instead", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  for (const fileName of ["thesis.pdf", "thesis-v2.pdf"]) {
+    const { body } = await addFile(student, submission, { ...PDF_FILE, fileName });
+    await putFile(body.upload);
+  }
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "VALIDATION_ERROR");
+  assert.match(res.body.error.message, /only one PDF/i);
+  assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
+});
+
+// A submission sent back for revision, with its first PDF in MinIO and checked.
+async function createRevision(student) {
+  const submission = await createSubmission(student);
+  const { body } = await addFile(student, submission);
+  await putFile(body.upload);
+  await submit(student, submission.id);
+  await prisma.submission.update({ where: { id: submission.id }, data: { status: "NEED_REVISION" } });
+  return { submission, oldFile: await prisma.artifactFile.findUnique({ where: { id: body.file.id } }) };
+}
+const replace = (student, submissionId, oldFileId, newFileId) =>
+  post(student, `/submissions/${submissionId}/files/${oldFileId}/replace`, { newFileId });
+
+test("during a revision the new PDF replaces the old one, and the swap is logged", async () => {
+  const student = await createUser();
+  const { submission, oldFile } = await createRevision(student);
+  const { body } = await addFile(student, submission, { ...PDF_FILE, fileName: "thesis-v2.pdf" });
+  await putFile(body.upload, "new version");
+
+  const res = await replace(student, submission.id, oldFile.id, body.file.id);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, "NEED_REVISION");
+  assert.deepEqual(res.body.files.map((file) => file.fileName), ["thesis-v2.pdf"]);
+  const newChecksum = res.body.files[0].checksum;
+  assert.match(newChecksum, /^[0-9a-f]{64}$/);
+  assert.equal(await storage.getFileSize(oldFile.storageKey), null); // gone from MinIO
+
+  const log = await prisma.auditLog.findFirst({ where: { action: "FILE_REPLACED" } });
+  assert.equal(log.actorId, student.id);
+  assert.deepEqual(log.details, {
+    old: { fileName: "thesis.pdf", checksum: HELLO_SHA256 },
+    new: { fileName: "thesis-v2.pdf", checksum: newChecksum },
+  });
+
+  // Replacing is optional; the change note is what a resubmit needs.
+  const resubmit = await submit(student, submission.id, { changeNote: "Uploaded the full PDF." });
+  assert.equal(resubmit.status, 200);
+});
+
+test("replacing needs the owner and NEED_REVISION", async () => {
+  const owner = await createUser();
+  const other = await createUser();
+  const { submission, oldFile } = await createRevision(owner);
+  const { body } = await addFile(owner, submission, { ...PDF_FILE, fileName: "thesis-v2.pdf" });
+  await putFile(body.upload);
+
+  assert.equal((await replace(other, submission.id, oldFile.id, body.file.id)).status, 403);
+  const noToken = await request(app).post(`/submissions/${submission.id}/files/${oldFile.id}/replace`);
+  assert.equal(noToken.status, 401);
+
+  await prisma.submission.update({ where: { id: submission.id }, data: { status: "SUBMITTED" } });
+  const wrongState = await replace(owner, submission.id, oldFile.id, body.file.id);
+  assert.equal(wrongState.status, 409);
+  assert.equal(wrongState.body.error.code, "INVALID_STATE");
+  assert.equal(await prisma.artifactFile.count(), 2);
 });
 
 test("submitting twice gets 409 INVALID_STATE", async () => {

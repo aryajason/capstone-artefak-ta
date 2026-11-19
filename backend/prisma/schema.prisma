@@ -79,6 +79,7 @@ model Submission {
   status       SubmissionStatus  @default(DRAFT)
   accessPolicy AccessPolicy      @default(INTERNAL)
   revisionNote String?           // why the admin sent it back
+  changeNote   String?           // what the student changed, sent with the latest resubmit
   studentId    String
   student      User              @relation(fields: [studentId], references: [id])
   files        ArtifactFile[]
@@ -107,7 +108,7 @@ model AuditLog {
   submission   Submission        @relation(fields: [submissionId], references: [id])
   actorId      String
   actor        User              @relation(fields: [actorId], references: [id])
-  action       String            // STATUS_CHANGE, METADATA_EDIT, CODE_REVOKED
+  action       String            // STATUS_CHANGE, METADATA_EDIT, FILE_REPLACED, CODE_CHECKED, CODE_REVOKED
   oldStatus    SubmissionStatus?
   newStatus    SubmissionStatus?
   details      Json?

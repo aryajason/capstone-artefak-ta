@@ -111,6 +111,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | PATCH | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail (resubmit), Review submission (edit metadata) | P1 |
 | POST | `/submissions/:id/files` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | DELETE | `/submissions/:id/files/:fileId` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| POST | `/submissions/:id/files/:fileId/replace` | `STUDENT` (owner) | Submission detail (resubmit) | P1 |
 | GET | `/submissions/:id/files/:fileId/view` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | GET | `/submissions/:id/files/:fileId/download` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | POST | `/submissions/:id/submit` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
@@ -146,6 +147,8 @@ log entry (and the confirmation code, when verifying), is saved in one `prisma.$
 - `REVOKED` is final.
 - `revisionNote` keeps the admin's latest note through the resubmission, so the admin can see what was asked for.
   It is cleared when the submission is verified.
+- A resubmit from `NEED_REVISION` needs a `changeNote` (what the student changed, 1–1000 characters). The latest one
+  is kept on the submission as `changeNote`, and each one is in that resubmit's `STATUS_CHANGE` audit entry.
 
 ### Who can see and view what
 
@@ -178,7 +181,8 @@ the token.
 - **Max 100 MB per file** (100 × 1024 × 1024 = 104,857,600 bytes). Checked twice: against the size the browser
   declares before uploading, and against the real size in MinIO when the student submits. A file over the limit
   is deleted from MinIO and the request answers `413 FILE_TOO_LARGE`.
-- **At most 10 files per submission**, and **at least one `DOCUMENT`** before it can be submitted.
+- **At most 10 files per submission**, and **exactly one `DOCUMENT`** (the thesis PDF) before it can be submitted.
+  A second PDF answers `400 VALIDATION_ERROR` on submit: during a revision, replace the old PDF instead.
 - **Allowed file extensions** per kind (checked by extension, because browsers report file types inconsistently;
   e.g. on Windows a `.zip` is often `application/x-zip-compressed`):
 
@@ -202,6 +206,21 @@ the token.
    The file never passes through the backend.
 4. `POST /submissions/:id/submit` checks every file really is in MinIO and under 100 MB, stores the checksums, and
    changes the state to `SUBMITTED`.
+
+### Revision flow, step by step
+
+When the admin sends a submission back (`NEED_REVISION`), the student fixes the thesis PDF and sends it again.
+Replacing the PDF is optional (the fix may be in the metadata only, with `PATCH /submissions/:id`, unchanged); the
+change note is not.
+
+1. `POST /submissions/:id/files` with `kind: "DOCUMENT"` and the new `.pdf`: answers with the new file's id and an
+   upload link, as in the upload flow.
+2. The browser `PUT`s the new PDF to that link.
+3. `POST /submissions/:id/files/<old PDF id>/replace` with `{ "newFileId": "<new PDF id>" }`: the new PDF takes the
+   old one's place. The old one is deleted from MinIO, and a `FILE_REPLACED` audit entry keeps both file names
+   and checksums.
+4. `POST /submissions/:id/submit` with `{ "changeNote": "..." }`: back to `SUBMITTED`. The admin sees the note in
+   the submission (`changeNote`) and in its history.
 
 ## Shared objects
 
@@ -238,7 +257,7 @@ worked out by the backend: always `true` for non-students; for students, `true` 
 ```
 
 **Submission.** The full record, as the owner or an admin sees it. `confirmationCode` is `null` until the
-submission is verified.
+submission is verified. `changeNote` is `null` until the student resubmits after a revision request.
 
 ```json
 {
@@ -251,6 +270,7 @@ submission is verified.
   "status": "VERIFIED",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -659,6 +679,7 @@ Response `201 Created`: the new Submission.
   "status": "DRAFT",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -695,6 +716,7 @@ Response `200 OK`: the Submission. This example is a student's submission that w
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -752,6 +774,7 @@ Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`)
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -829,7 +852,8 @@ Errors: `400 VALIDATION_ERROR` (more than 10 files), `400 UNSUPPORTED_FILE_TYPE`
 
 **Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail · **P1**
 
-Removes a file (e.g. the wrong one was uploaded, or a revision replaces it) from the database and from MinIO.
+Removes a file (e.g. the wrong one was uploaded) from the database and from MinIO. To swap the thesis PDF during a
+revision, use [replace](#post-submissionsidfilesfileidreplace), which keeps a record of the swap.
 
 Request: `DELETE /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15`
 
@@ -866,18 +890,52 @@ Response `200 OK`: the file.
 
 Errors: `401`, `403`, `404`.
 
+### POST /submissions/:id/files/:fileId/replace
+
+**Who:** `STUDENT` (owner), state `NEED_REVISION` · **Page:** Submission detail (resubmit) · **P1**
+
+Replaces the thesis PDF `:fileId` with a new one that was already added and uploaded (steps 1–2 of the
+[revision flow](#revision-flow-step-by-step)). Both must be `DOCUMENT` files of this submission. The backend:
+
+1. Checks the new PDF is really in MinIO and under 100 MB (an oversized one is deleted).
+2. Saves its real size and SHA-256 checksum.
+3. In one transaction: deletes the old file, and writes a `FILE_REPLACED` audit entry with both file names and
+   checksums. Then deletes the old file from MinIO.
+
+Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/replace`
+
+```json
+{
+  "newFileId": "c4d8e2a1-6f3b-4c9e-8a7d-2b5f0e1c9d36"
+}
+```
+
+Response `200 OK`: the updated Submission, still `NEED_REVISION`, with only the new PDF.
+
+Errors: `400 VALIDATION_ERROR` (not two different `DOCUMENT` files), `400 FILE_NOT_UPLOADED` (the new PDF isn't in
+storage), `401`, `403`, `404`, `409 INVALID_STATE` (not `NEED_REVISION`), `413 FILE_TOO_LARGE`.
+
 ### POST /submissions/:id/submit
 
 **Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail (resubmit) · **P1**
 
 Sends the submission for review. The backend:
 
-1. Checks there is at least one `DOCUMENT` file.
-2. Checks every file is really in MinIO and under 100 MB (an oversized file is deleted).
-3. Saves each file's real size and SHA-256 checksum.
-4. Changes the state to `SUBMITTED` and writes the audit log entry.
+1. From `NEED_REVISION`: checks the `changeNote` (required, 1–1000 characters after trimming spaces). From `DRAFT`
+   no note is needed, and one that is sent is ignored.
+2. Checks there is exactly one `DOCUMENT` file.
+3. Checks every file is really in MinIO and under 100 MB (an oversized file is deleted).
+4. Saves each file's real size and SHA-256 checksum, and the `changeNote`.
+5. Changes the state to `SUBMITTED` and writes the audit log entry (with `details.changeNote` on a resubmit).
 
-Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`, with no body.
+Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`. The first time, with no body. After a
+revision request:
+
+```json
+{
+  "changeNote": "Uploaded the full PDF with the signed approval page."
+}
+```
 
 Response `200 OK`: the updated Submission.
 
@@ -892,6 +950,7 @@ Response `200 OK`: the updated Submission.
   "status": "SUBMITTED",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -925,8 +984,19 @@ Response `200 OK`: the updated Submission.
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (no `DOCUMENT` file), `400 FILE_NOT_UPLOADED` (`details` lists the file ids that
-aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
+Errors: `400 VALIDATION_ERROR` (no `changeNote` on a resubmit, no `DOCUMENT` file, or more than one), `400
+FILE_NOT_UPLOADED` (`details` lists the file ids that aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`,
+`413 FILE_TOO_LARGE`.
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Only one PDF is allowed. Replace the old PDF instead of adding another.",
+    "details": { "files": "Only one DOCUMENT file (PDF) is allowed. Replace the old one." }
+  }
+}
+```
 
 ```json
 {
@@ -1067,6 +1137,7 @@ Response `200 OK`:
     "status": "VERIFIED",
     "accessPolicy": "PUBLIC",
     "revisionNote": null,
+    "changeNote": null,
     "student": {
       "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
       "name": "Maya Chen",
@@ -1132,6 +1203,7 @@ Response `200 OK`: the updated Submission.
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -1163,12 +1235,13 @@ Errors: `400 VALIDATION_ERROR` (note missing or too short), `401`, `403`, `404`,
 **Who:** `ADMIN` · **Pages:** Audit log, Review submission (history of one submission) · **P2**
 
 Paged, newest first. Optional filters: `submissionId` and `action`. The actions are `STATUS_CHANGE`,
-`METADATA_EDIT`, `CODE_REVOKED` and `CODE_CHECKED`. `details` depends on the action:
+`METADATA_EDIT`, `FILE_REPLACED`, `CODE_REVOKED` and `CODE_CHECKED`. `details` depends on the action:
 
 | `action` | `details` |
 | --- | --- |
-| `STATUS_CHANGE` | `null`, or `{ "revisionNote": "..." }` when sent back for revision |
+| `STATUS_CHANGE` | `null`; `{ "revisionNote": "..." }` when sent back for revision; `{ "changeNote": "..." }` when resubmitted after one |
 | `METADATA_EDIT` | `{ "changes": { "<field>": { "from": ..., "to": ... } } }` |
+| `FILE_REPLACED` | `{ "old": { "fileName": "...", "checksum": "..." }, "new": { "fileName": "...", "checksum": "..." } }` |
 | `CODE_REVOKED` | `{ "code": "...", "reason": "..." }` |
 | `CODE_CHECKED` | `{ "code": "...", "result": "VALID" or "REVOKED" }` |
 
@@ -1574,6 +1647,7 @@ Davi: please answer these (agree, or change the contract) before we remove the D
     (a verified account has no verification code left), so no new table was needed.
 13. **File limits**: 10 files per submission, at least one `DOCUMENT`, the extension list above, and
     100 MB = 104,857,600 bytes. OK?
+    **Changed (lecturer assistant's review):** exactly one `DOCUMENT`; a revision replaces it.
 14. **Login token** lasts 8 hours with no refresh. When it expires, the next request gets `401` and the frontend
     sends the user to log in again.
 15. **Failed emails.** If the code email fails, `emailSent` is `false`. Is a "resend code" endpoint needed for the

@@ -7,6 +7,16 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 ## 2026-11-19
 
+- **A revision replaces the thesis PDF, and a resubmit needs a change note** (the lecturer assistant's review).
+  - While `NEED_REVISION`, the student adds and uploads a new PDF as usual, then
+    `POST /submissions/:id/files/:fileId/replace` swaps it in: the old file is deleted from MinIO, and a new audit
+    action `FILE_REPLACED` keeps both file names and checksums. Replacing is optional.
+  - Resubmitting from `NEED_REVISION` needs a `changeNote` (1–1000 characters). It is saved on the submission and
+    in that resubmit's `STATUS_CHANGE` audit entry, so the admin sees what changed.
+  - A submission may have only one `DOCUMENT` when it's submitted; a second PDF answers `400` ("replace the old one").
+  - Schema change from `docs/plan.md`: `Submission.changeNote` (nullable), migration `add_change_note`.
+  - Why: the revision is about the thesis itself, and the admin should see which file changed and why.
+  - Replaced: "at least one `DOCUMENT`", and resubmitting with no explanation. Metadata editing is unchanged.
 - **No anonymous visitors; files are view-only** (the lecturer assistant's review).
   - Every repository endpoint (`/artifacts`) needs a login, any role; no token answers `401`. Any logged-in user
     sees every `VERIFIED` artifact except `PRIVATE` ones, which stay for the owner and `ADMIN`. `PUBLIC` and
