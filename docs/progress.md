@@ -103,9 +103,13 @@ Update this at the end of every Claude Code session: what got done, what's next,
   replaces the thesis PDF (`POST /submissions/:id/files/:fileId/replace`, logged as `FILE_REPLACED`), a resubmit
   needs a `changeNote` (new nullable column, migration `add_change_note`), and submit allows only one `DOCUMENT`.
   192 backend tests pass; the Postman collection passes against the dev server (36 requests, 62 checks).
+- 2026-11-19 (task C of 3), branch `feat/minio-encryption` (on top of `feat/revision-pdf`): MinIO encrypts stored
+  files (SSE-S3, AES-256) with the static key `MINIO_KMS_SECRET_KEY`; the backend turns on default encryption for
+  the bucket when it starts. Nothing broke: 193 backend tests pass, and the Postman collection passes against the
+  Docker stack (36 requests, 64 checks). Limits in `docs/decisions.md`.
 
 ## How to run (fresh clone)
-1. `cp .env.example .env`
+1. `cp .env.example .env` (it has a public demo encryption key; make your own with `openssl rand -base64 32`)
 2. `docker compose up --build`: starts the database, MinIO, Mailpit and the backend, which runs the migration and
    the seed (test users and demo data) by itself. Every start resets the demo data.
 3. Open http://localhost:3000/health; it should say `{"status":"ok","database":"ok"}`
@@ -117,7 +121,10 @@ Update this at the end of every Claude Code session: what got done, what's next,
    the sidebar or the "Skeleton routes" links to click through every page. "Log out" is at the bottom of the sidebar.
 
 ## Next
-- **Next session starts here:** Arya (backend): task C (MinIO encryption) from the lecturer assistant's review.
+- **Next session starts here:** Arya (backend): merge PRs #18, #19 and the encryption PR in order, then pick
+  the next backend step with the group.
+- Everyone: add `MINIO_KMS_SECRET_KEY` to your root `.env` (see `.env.example`; better, make your own key with
+  `openssl rand -base64 32`), then `docker compose up --build`. Without it, Docker Compose stops with a message.
 - Davi (frontend), from task B: the resubmit page needs a required "What did you change?" box (`changeNote`, max
   1000 characters), and a "Replace PDF" action (add and upload the new PDF, then call `.../replace`). Show
   `changeNote` and `FILE_REPLACED` entries on the admin's review page. Only one PDF per submission.

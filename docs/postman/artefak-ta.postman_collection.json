@@ -515,7 +515,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stored encrypted (SSE-S3, AES-256)\", () => pm.response.to.have.header(\"x-amz-server-side-encryption\", \"AES256\"));"
                 ]
               }
             }
@@ -823,7 +824,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stored encrypted (SSE-S3, AES-256)\", () => pm.response.to.have.header(\"x-amz-server-side-encryption\", \"AES256\"));"
                 ]
               }
             }

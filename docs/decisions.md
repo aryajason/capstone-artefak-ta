@@ -7,6 +7,25 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 ## 2026-11-19
 
+- **Stored files are encrypted in MinIO (SSE-S3, AES-256), and the website still works** (the lecturer assistant's
+  review).
+  - What was turned on: MinIO's built-in static key (`MINIO_KMS_SECRET_KEY` in `.env`), and default encryption on
+    the bucket, which the backend sets every time it starts. MinIO encrypts each file as it's stored and decrypts
+    it when it's read, so the backend and the browser never handle the key.
+  - Does everything still work? Yes. All 193 backend tests pass, with a new one showing that a file uploaded
+    through a presigned link (with no extra headers) is stored as `AES256`. The full Postman collection passes
+    against the Docker stack (36 requests, 64 checks): presigned upload (MinIO answers
+    `x-amz-server-side-encryption: AES256`), submit (the real size and the SHA-256 of the real content), replacing
+    the PDF, and the PDF view endpoint. No other code had to change.
+  - Limits:
+    - The static key is for local/demo only. It sits in `.env` next to the data, and the example key in
+      `.env.example` is public. A real deployment would use a key server (KMS, e.g. MinIO KES with Vault or a
+      cloud KMS) that keeps and rotates the keys.
+    - It protects files at rest (the disk or a copied volume), not anyone who can log in and view a PDF.
+    - Traffic is still plain HTTP on our laptops. HTTPS would be added at deployment.
+    - Changing or losing the key makes the stored files unreadable. Files stored before encryption was turned on
+      stay unencrypted. The demo files are uploaded again at every start, so they are encrypted.
+  - Replaced: files stored in plain form.
 - **A revision replaces the thesis PDF, and a resubmit needs a change note** (the lecturer assistant's review).
   - While `NEED_REVISION`, the student adds and uploads a new PDF as usual, then
     `POST /submissions/:id/files/:fileId/replace` swaps it in: the old file is deleted from MinIO, and a new audit

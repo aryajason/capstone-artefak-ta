@@ -30,6 +30,9 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      # Built-in static key for encrypting stored files (SSE-S3, AES-256). Local/demo only; a real
+      # deployment would use a key server (KMS). The backend turns on default encryption for the bucket.
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?Add MINIO_KMS_SECRET_KEY to .env, see .env.example}
     ports:
       - "127.0.0.1:9000:9000" # S3 API, used by the backend and by presigned URLs
       - "127.0.0.1:9001:9001" # web console: http://localhost:9001
@@ -50,7 +53,7 @@ services:
       FRONTEND_URL: http://localhost:5173
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_URL: http://localhost:9000 # the browser opens upload and download links here
+      MINIO_PUBLIC_URL: http://localhost:9000 # the browser opens upload links here
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ta-artifacts
