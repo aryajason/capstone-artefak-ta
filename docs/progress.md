@@ -1,6 +1,6 @@
 # Progress
 
-Update this at the end of every Claude Code session: what got done, what's next, anything blocked.
+Update this after each piece of work: what got done, what's next, anything blocked.
 
 ## Done
 - Week 8: plan written (`docs/plan.md`), old frontend and backend kept in `reference/`.
@@ -33,7 +33,7 @@ Update this at the end of every Claude Code session: what got done, what's next,
 - Week 9: `docs/api.md` is up for review in PR #2 (open, not merged).
 - Week 9: roles changed: Arya now owns `backend/` and Davi owns `frontend/`. Mock API work stopped before any code
   was written; its plan is on branch `feat/mock-api` (not merged) for Davi to use or drop.
-- Week 9: Tasks 1–3 of the auth plan (`docs/superpowers/plans/2026-11-01-auth.md`) on branch `feat/auth` (no PR yet):
+- Week 9: Tasks 1–3 of the auth plan on branch `feat/auth` (no PR yet):
   the contract now has registration, email verification and profile (29 endpoints, 19 open questions); migration for
   optional passwords and email verification; shared error format; backend tests on a separate test database; bcrypt
   passwords; `POST /auth/login`; the seed with 3 test users. 29 backend tests pass.
@@ -50,29 +50,29 @@ Update this at the end of every Claude Code session: what got done, what's next,
   `feat/auth` and `docs/api-draft` (local and GitHub). `feat/mock-api` stays for Davi.
 - Week 9: steps 9–10, merged in PR #5; `feat/uploads` is deleted. The backend creates the MinIO bucket when it starts and stops with a clear message if MinIO is down; `POST /submissions`, `POST /submissions/:id/files`,
   `DELETE /submissions/:id/files/:fileId`, `POST /submissions/:id/submit`. Tests need `docker compose up -d`, and use a
-  separate bucket `ta-artifacts-test`. Plan and Postman guide: `docs/superpowers/plans/2026-11-03-uploads.md`.
+  separate bucket `ta-artifacts-test`. Error cases: `docs/postman/README.md`.
 - Week 9: deleted the merged branch `docs/progress-step-11` (local and GitHub).
 - Week 9: step 11, merged into `main`; `feat/my-submissions` is deleted. `GET /submissions/me` (with `status` and `q` filters)
   and `GET /submissions/:id` (owner or admin). 154 backend tests pass; the Postman guide was run against the dev
-  server. Plan and guide: `docs/superpowers/plans/2026-11-03-my-submissions.md`.
+  server. Error cases: `docs/postman/README.md`.
 - Week 9: deleted the merged local branch `chore/branch-cleanup`.
 - Week 9: step 12, merged into `main`; `feat/admin-review` is deleted. The admin queue `GET /admin/submissions`, `verify` (code
   `TA-XXXX-XXXX-XXXX`, emailed to the student), `request-revision` with a note, and `PATCH /submissions/:id` for the
   admin and the student. 163 backend tests pass; the Postman guide was run against the dev server and Mailpit.
-  Plan and guide: `docs/superpowers/plans/2026-11-03-admin-review.md`.
+  Error cases: `docs/postman/README.md`.
 - Week 9: step 13, merged into `main`; `feat/code-check` is deleted. `POST /verification/check` and
   `PATCH /verification/:code/revoke` for `FACULTY_ADMIN`. The revoke reason is kept in the `CODE_REVOKED` audit entry
   (no column for it). `GET /verification/history` (P2) is not done. 168 backend tests pass; the Postman guide was run
-  against the dev server. Plan and guide: `docs/superpowers/plans/2026-11-03-code-check.md`.
+  against the dev server. Error cases: `docs/postman/README.md`.
 - Week 9: step 14, merged into `main`; `feat/repository` is deleted. The public repository `GET /artifacts` (search, year,
   sort, pages), `GET /artifacts/:id`, `GET /artifacts/:id/files/:fileId/download` (follows the access policy), and
   `GET /submissions/:id/files/:fileId/download` (owner or admin, any state). Keywords match only whole. 175 backend
-  tests pass; the Postman guide was run against the dev server. Plan and guide:
-  `docs/superpowers/plans/2026-11-03-repository.md`.
+  tests pass; the Postman guide was run against the dev server. Error cases:
+  `docs/postman/README.md`.
 - Week 9: merged into `main`; `feat/stats-demo-seed` is deleted. `GET /admin/stats`, and `npx prisma db seed` now also adds
   demo data: 4 demo students (password `demo-password-123`) and 11 submissions in every state, with real files in
   MinIO, codes and audit history. Rerunning it resets only the demo submissions. 178 backend tests pass. Demo logins,
-  codes to try and the guide: `docs/superpowers/plans/2026-11-03-stats-demo-seed.md`.
+  codes to try and error cases: `docs/postman/README.md`.
 - Week 9: step 16, merged into `main`; `docs/postman-collection` is deleted. A Postman collection,
   `docs/postman/artefak-ta.postman_collection.json`, with the main paths in demo order (logins, register and verify
   with the code read from Mailpit, upload, admin review, faculty check and revoke, public repository). Tokens and ids
@@ -83,17 +83,17 @@ Update this at the end of every Claude Code session: what got done, what's next,
   now needs `JWT_SECRET`. 179 backend tests pass; the Postman collection passes against the Docker backend.
 - Week 9: merged into `main`; `feat/audit-logs` is deleted. `GET /admin/audit-logs` with `submissionId` and `action` filters,
   and an "Audit log of the submission" step in the Postman collection. 182 backend tests pass; the collection passes
-  against the Docker backend (31 requests, 45 checks). Guide: `docs/superpowers/plans/2026-11-03-audit-logs.md`.
+  against the Docker backend (31 requests, 45 checks). Error cases: `docs/postman/README.md`.
 - Week 9: merged into `main`; `feat/password-reset` is deleted. `POST /auth/forgot` and `POST /auth/reset` with a 6-digit
   emailed code instead of the contract's link (`docs/api.md` updated; open question 12 resolved, no new table).
-  186 backend tests pass; checked against the Docker backend and Mailpit. Guide:
-  `docs/superpowers/plans/2026-11-03-password-reset.md`.
+  186 backend tests pass; checked against the Docker backend and Mailpit. Error cases:
+  `docs/postman/README.md`.
 - Week 9: `docs/decisions.md`, a log of the decisions and changes since `docs/plan.md`, newest first. Add an entry
   whenever a decision changes.
 - Week 9: merged into `main`; `feat/verification-history` is deleted. `GET /verification/history`, the faculty admin's own
   checks and revokes, newest first, in pages (open question 11 resolved). The seed adds 3 checks by Sari, and the
   Postman collection has a "Check history" step in folder 5. 189 backend tests pass; the collection passes against
-  the Docker backend (32 requests, 47 checks). Guide: `docs/superpowers/plans/2026-11-03-verification-history.md`.
+  the Docker backend (32 requests, 47 checks). Error cases: `docs/postman/README.md`.
 - 2026-11-19 (lecturer assistant's review, task A of 3), branch `feat/view-only`: no anonymous visitors, and files are
   view-only. `/artifacts` needs a login; the thesis PDF is shown through new `/view` endpoints that stream it
   from MinIO (`inline`, `no-store`); the owner and `ADMIN` download other files through the backend too. No
@@ -144,8 +144,8 @@ Update this at the end of every Claude Code session: what got done, what's next,
   plan doc as new scope.
 - Known and left alone under the keep-it-simple rule: a profile edit at the same moment as a submit can get through the
   lock, and refused resends still cost some CPU hashing a code.
-- Davi (frontend): decide whether to use the mock API plan on `feat/mock-api`
-  (`docs/superpowers/plans/2026-11-01-mock-api.md`) or do Step 5 another way. Pages can be built after that.
+- Davi (frontend): decide whether to use the mock API plan on the `feat/mock-api` branch or do Step 5 another
+  way. Pages can be built after that.
 - Davi (frontend), when the real login exists: replace the inside of `src/api/session.ts` with `POST /auth/login` +
   JWT, build the real form in `LoginPage.tsx`, delete `DevLogin.tsx`.
 - Davi (frontend), when the Figma PNGs arrive: change the values in `frontend/src/index.css` first, then adjust

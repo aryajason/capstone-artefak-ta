@@ -12,7 +12,6 @@ const reset = (email, code, newPassword = NEW_PASSWORD) =>
 const login = (email, password) => request(app).post("/auth/login").send({ email, password });
 const wrongCode = (code) => (code === "000000" ? "000001" : "000000");
 
-// Asks for a reset code and returns it from the "email".
 async function askForCode(user) {
   const res = await forgot(user.email);
   assert.equal(res.status, 202);

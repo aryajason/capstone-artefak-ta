@@ -27,7 +27,6 @@ const router = express.Router();
 const studentOnly = [requireAuth, requireRole("STUDENT")];
 const adminOnly = [requireAuth, requireRole("ADMIN")];
 
-// Loads the submission in the address, with everything toSubmission needs.
 async function loadSubmission(req) {
   const submission = await prisma.submission.findUnique({
     where: { id: req.params.id },
@@ -43,7 +42,6 @@ function requireOwner(req, submission) {
   }
 }
 
-// Loads the submission in the address. It must belong to the logged-in student.
 async function loadOwnSubmission(req) {
   const submission = await loadSubmission(req);
   requireOwner(req, submission);
@@ -56,12 +54,12 @@ function requireState(submission, states) {
   }
 }
 
-// The student may change it only before review or when it's sent back.
+// Mahasiswa hanya boleh mengubahnya sebelum direview atau saat dikembalikan untuk revisi.
 function requireEditable(submission) {
   requireState(submission, EDITABLE_STATES);
 }
 
-// Saves the new state and its audit log entry together, or neither.
+// Status baru dan entri audit log-nya disimpan bersamaan, atau tidak sama sekali.
 async function changeStatus(req, submission, newStatus, data, details) {
   const [updated] = await prisma.$transaction([
     prisma.submission.update({
@@ -76,14 +74,14 @@ async function changeStatus(req, submission, newStatus, data, details) {
         action: "STATUS_CHANGE",
         oldStatus: submission.status,
         newStatus,
-        ...(details && { details }), // left out, it's saved as an empty value
+        ...(details && { details }), // kalau dihilangkan, tersimpan sebagai nilai kosong
       },
     }),
   ]);
   return updated;
 }
 
-// Before "/:id", or Express would read "me" as an id.
+// Harus sebelum "/:id", kalau tidak Express akan membaca "me" sebagai id.
 router.get("/me", studentOnly, async (req, res) => {
   const { status, q } = validateListFilters(req.query);
   const submissions = await prisma.submission.findMany({
@@ -98,7 +96,7 @@ router.get("/me", studentOnly, async (req, res) => {
   res.json({ items: submissions.map(toSubmissionSummary) });
 });
 
-// The owner or an admin, in any state. An admin reads it to review it.
+// Pemilik atau admin, di status apa pun. Admin membacanya untuk mereview.
 async function loadReadableSubmission(req) {
   const submission = await loadSubmission(req);
   if (req.user.role === "STUDENT") requireOwner(req, submission);
@@ -115,7 +113,7 @@ router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res
   res.json(toSubmission(await loadReadableSubmission(req)));
 });
 
-// The thesis PDF, shown in the page (the admin reads it before verifying).
+// PDF skripsi, ditampilkan di halaman (admin membacanya sebelum memverifikasi).
 router.get("/:id/files/:fileId/view", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
   const file = findFile(await loadReadableSubmission(req), req.params.fileId);
   if (file.kind !== "DOCUMENT") {
@@ -124,7 +122,7 @@ router.get("/:id/files/:fileId/view", requireAuth, requireRole("STUDENT", "ADMIN
   await storage.streamFile(res, file, { inline: true });
 });
 
-// Any file, saved by the browser. The backend sends it, so no link to MinIO is given out.
+// File apa pun, disimpan oleh browser. Backend yang mengirimkannya, jadi tidak ada link ke MinIO yang diberikan.
 router.get("/:id/files/:fileId/download", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
   const file = findFile(await loadReadableSubmission(req), req.params.fileId);
   await storage.streamFile(res, file, { inline: false });
@@ -146,7 +144,7 @@ router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, r
     return;
   }
 
-  // An admin edit is logged with the old and new value of each field it sent.
+  // Edit oleh admin dicatat dengan nilai lama dan baru dari setiap field yang dikirim.
   const loggedChanges = Object.fromEntries(
     Object.entries(changes).map(([field, to]) => [field, { from: submission[field], to }]),
   );
@@ -174,7 +172,7 @@ router.patch("/:id/verify", adminOnly, async (req, res) => {
     code: { create: { code } },
   });
 
-  // The email goes out after saving. If it fails, the verification still stands.
+  // Email dikirim setelah data tersimpan. Kalau gagal, verifikasinya tetap berlaku.
   const { email } = verified.student;
   let emailSent = true;
   try {
@@ -240,8 +238,8 @@ router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
   res.status(204).end();
 });
 
-// During a revision, a new PDF takes the old one's place. The new one was added and uploaded first
-// (POST /submissions/:id/files), so the old one is only deleted once the new one has really arrived.
+// Saat revisi, PDF baru menggantikan PDF lama. PDF baru sudah ditambahkan dan di-upload lebih dulu
+// (POST /submissions/:id/files), jadi PDF lama baru dihapus setelah PDF baru benar-benar sampai.
 router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
   const submission = await loadOwnSubmission(req);
   requireState(submission, ["NEED_REVISION"]);
@@ -289,7 +287,7 @@ router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
 router.post("/:id/submit", studentOnly, async (req, res) => {
   const submission = await loadOwnSubmission(req);
   requireEditable(submission);
-  // A resubmit says what changed. The first submit needs no note.
+  // Resubmit harus menjelaskan apa yang diubah. Submit pertama tidak perlu catatan.
   const changeNote = submission.status === "NEED_REVISION" ? validateChangeNote(req.body) : null;
   const { files } = submission;
 
@@ -314,7 +312,7 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
     });
   }
 
-  // The upload link can't limit the size, so this is the check that really counts.
+  // Upload link tidak bisa membatasi ukuran, jadi pengecekan inilah yang benar-benar menentukan.
   const oversized = files.filter((file, i) => sizes[i] > MAX_FILE_BYTES);
   if (oversized.length > 0) {
     await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
@@ -324,7 +322,7 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
 
-  // The real file details (and the change note) are saved together with the new state.
+  // Detail file yang sebenarnya (dan change note) disimpan bersamaan dengan status baru.
   const updated = await changeStatus(
     req,
     submission,

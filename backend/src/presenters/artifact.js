@@ -1,7 +1,7 @@
 const { toFile } = require("./submission");
 
-// A verified submission as the repository shows it: the Artifact object in docs/api.md.
-// No email, NIM or confirmation code. Needs student, files and code loaded.
+// Submission terverifikasi seperti yang ditampilkan repository: objek Artifact di docs/api.md.
+// Tanpa email, NIM, atau kode konfirmasi. Student, files, dan code harus sudah di-load.
 function toArtifact(submission) {
   return {
     id: submission.id,

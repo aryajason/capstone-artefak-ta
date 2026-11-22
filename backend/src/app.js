@@ -13,7 +13,6 @@ const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
 app.use(express.json());
 
-// Quick check that the server is up and can reach the database
 app.get("/health", async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;

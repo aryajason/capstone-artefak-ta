@@ -11,7 +11,7 @@ function signToken(user) {
   return { token, expiresAt: new Date(jwt.decode(token).exp * 1000).toISOString() };
 }
 
-// Throws if the token is changed, expired or signed any other way.
+// Melempar error kalau token diubah, kedaluwarsa, atau ditandatangani dengan cara lain.
 function verifyToken(token) {
   return jwt.verify(token, process.env.JWT_SECRET, { algorithms: [ALGORITHM] });
 }

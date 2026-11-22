@@ -1,4 +1,4 @@
-// The user as the API shows it: the User object in docs/api.md. Never includes passwordHash.
+// User seperti yang ditampilkan API: objek User di docs/api.md. passwordHash tidak pernah disertakan.
 function toUser(user) {
   return {
     id: user.id,

@@ -24,7 +24,7 @@ router.post("/login", async (req, res) => {
     ? await passwordService.verifyPassword(password, user.passwordHash)
     : await passwordService.verifyAgainstNothing(password);
 
-  // One answer for every failure, so nobody can find out which emails have accounts.
+  // Semua kegagalan dijawab sama, supaya tidak ada yang bisa mengetahui email mana yang punya akun.
   if (!passwordIsRight || !user.emailVerifiedAt) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Wrong email or password.");
   }
@@ -39,7 +39,7 @@ router.get("/me", requireAuth, (req, res) => {
 router.put("/me/profile", requireAuth, requireRole("STUDENT"), async (req, res) => {
   const profile = validateProfile(req.body);
 
-  // A draft hasn't been sent to anyone yet, so only a submission that has left DRAFT locks the profile.
+  // Draft belum dikirim ke siapa pun, jadi profil baru terkunci setelah ada submission yang keluar dari DRAFT.
   const sentSubmissions = await prisma.submission.count({
     where: { studentId: req.user.id, status: { not: "DRAFT" } },
   });

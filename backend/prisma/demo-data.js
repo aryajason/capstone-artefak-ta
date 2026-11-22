@@ -1,9 +1,9 @@
-// Demo data for `npx prisma db seed`: students and submissions in every state, so the demo looks real.
-// Every id is fixed, so running the seed again replaces these submissions and leaves all others alone.
+// Data demo untuk `npx prisma db seed`: mahasiswa dan submission di setiap status, supaya demo terlihat nyata.
+// Setiap id tetap, jadi menjalankan seed lagi mengganti submission ini dan tidak menyentuh yang lain.
 
-const DEMO_PASSWORD = "demo-password-123"; // for local development only
+const DEMO_PASSWORD = "demo-password-123"; // hanya untuk development lokal
 
-const MAYA = "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11"; // the test user from seed.js
+const MAYA = "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11"; // test user dari seed.js
 const DIMAS = "0d3f6a91-7c2e-4b58-9a14-5e8b2c7f1a01";
 const NADIA = "1a8c4e27-3b9d-4f61-8e05-6c2a9d4b7f02";
 const FAJAR = "2b5e9c13-8d4a-4a7f-b316-7d1e3f6a9c03";
@@ -40,13 +40,13 @@ const demoStudents = [
   },
 ];
 
-// Every file is one of the two samples in demo-files/, under its own name.
+// Setiap file adalah salah satu dari dua sampel di demo-files/, dengan namanya sendiri.
 const pdf = (fileName) => ({ kind: "DOCUMENT", sample: "sample-thesis.pdf", mimeType: "application/pdf", fileName });
 const csv = (fileName) => ({ kind: "DATASET", sample: "sample-data.csv", mimeType: "text/csv", fileName });
 
-// createdAt is when the draft was made. The seed adds the rest of the history from the state:
-// submitted 1 day later, reviewed 3 days later, revoked 10 days later. checked: Sari checked the code
-// 9 days later, so her faculty dashboard history isn't empty.
+// createdAt adalah waktu draft dibuat. Seed menambahkan sisa riwayatnya berdasarkan status:
+// submit 1 hari kemudian, review 3 hari kemudian, revoke 10 hari kemudian. checked: Sari mengecek kodenya
+// 9 hari kemudian, supaya riwayat di dashboard fakultasnya tidak kosong.
 const demoSubmissions = [
   {
     id: "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",
