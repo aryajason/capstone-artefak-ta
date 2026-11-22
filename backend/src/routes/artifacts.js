@@ -10,16 +10,17 @@ const INCLUDE_ARTIFACT = { student: true, files: { orderBy: { uploadedAt: "asc" 
 
 const router = express.Router();
 
-// Every role must log in; there are no anonymous visitors.
+// Semua role harus login; tidak ada pengunjung anonim.
 router.use(requireAuth);
 
-// Only verified artifacts. PUBLIC and INTERNAL: any logged-in user. PRIVATE: only the owner and admins.
+// Hanya artefak terverifikasi. PUBLIC dan INTERNAL: semua user yang login. PRIVATE: hanya pemilik dan admin.
 function visibleTo(user) {
   if (user.role === "ADMIN") return { status: "VERIFIED" };
   return { status: "VERIFIED", OR: [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }, { studentId: user.id }] };
 }
 
-// Not verified and not allowed both answer 404, so a hidden artifact's existence isn't revealed.
+// Artefak yang belum terverifikasi dan yang tidak boleh diakses sama-sama dijawab 404, supaya keberadaan
+// artefak tersembunyi tidak ketahuan.
 async function loadArtifact(req) {
   const artifact = await prisma.submission.findFirst({
     where: { id: req.params.id, ...visibleTo(req.user) },
@@ -36,7 +37,7 @@ router.get("/", async (req, res) => {
     AND: [
       visibleTo(req.user),
       ...(year ? [{ year }] : []),
-      // Keywords match only whole, as typed or in lower case.
+      // Keyword hanya cocok kalau utuh, persis seperti yang diketik atau dalam huruf kecil.
       ...(q
         ? [
             {
@@ -70,8 +71,8 @@ router.get("/:id", async (req, res) => {
   res.json(toArtifact(await loadArtifact(req)));
 });
 
-// View only: the thesis PDF is shown in the page, never handed out as a link. Datasets and source code
-// stay with the owner and admins (GET /submissions/:id/files/:fileId/download).
+// Hanya untuk dilihat: PDF skripsi ditampilkan di halaman, tidak pernah diberikan sebagai link. Dataset dan
+// source code hanya untuk pemilik dan admin (GET /submissions/:id/files/:fileId/download).
 router.get("/:id/files/:fileId/view", async (req, res) => {
   const artifact = await loadArtifact(req);
   const file = artifact.files.find((candidate) => candidate.id === req.params.fileId);

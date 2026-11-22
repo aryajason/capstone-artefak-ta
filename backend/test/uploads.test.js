@@ -204,7 +204,7 @@ test("deleting works in NEED_REVISION, and not after submitting", async () => {
   assert.equal(await prisma.artifactFile.count(), 1);
 });
 
-const HELLO_SHA256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"; // of "hello world"
+const HELLO_SHA256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"; // dari "hello world"
 const putFile = (upload, content = "hello world") =>
   fetch(upload.url, { method: "PUT", headers: upload.headers, body: content });
 const submit = (student, submissionId, body) => post(student, `/submissions/${submissionId}/submit`, body);
@@ -220,7 +220,7 @@ test("the whole flow: create, upload, submit", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.status, "SUBMITTED");
   assert.equal(res.body.files[0].checksum, HELLO_SHA256);
-  assert.equal(res.body.files[0].sizeBytes, 11); // the real size, not the declared one
+  assert.equal(res.body.files[0].sizeBytes, 11); // ukuran sebenarnya, bukan yang dideklarasikan
   assert.doesNotMatch(JSON.stringify(res.body), /storageKey/);
 
   const logs = await prisma.auditLog.findMany();
@@ -273,7 +273,7 @@ test("submitting with two PDFs gets 400: replace the old one instead", async () 
   assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
 });
 
-// A submission sent back for revision, with its first PDF in MinIO and checked.
+// Submission yang dikembalikan untuk revisi, dengan PDF pertamanya ada di MinIO dan sudah dicek.
 async function createRevision(student) {
   const submission = await createSubmission(student);
   const { body } = await addFile(student, submission);
@@ -298,7 +298,7 @@ test("during a revision the new PDF replaces the old one, and the swap is logged
   assert.deepEqual(res.body.files.map((file) => file.fileName), ["thesis-v2.pdf"]);
   const newChecksum = res.body.files[0].checksum;
   assert.match(newChecksum, /^[0-9a-f]{64}$/);
-  assert.equal(await storage.getFileSize(oldFile.storageKey), null); // gone from MinIO
+  assert.equal(await storage.getFileSize(oldFile.storageKey), null);
 
   const log = await prisma.auditLog.findFirst({ where: { action: "FILE_REPLACED" } });
   assert.equal(log.actorId, student.id);
@@ -307,7 +307,7 @@ test("during a revision the new PDF replaces the old one, and the swap is logged
     new: { fileName: "thesis-v2.pdf", checksum: newChecksum },
   });
 
-  // Replacing is optional; the change note is what a resubmit needs.
+  // Mengganti file itu opsional; yang dibutuhkan resubmit adalah change note.
   const resubmit = await submit(student, submission.id, { changeNote: "Uploaded the full PDF." });
   assert.equal(resubmit.status, 200);
 });

@@ -1,6 +1,6 @@
 const nodemailer = require("nodemailer");
 
-const TIMEOUT_MS = 5000; // give up on a stuck mail server, so a request never hangs
+const TIMEOUT_MS = 5000; // menyerah pada mail server yang macet, supaya request tidak pernah menggantung
 
 function createTransport() {
   return nodemailer.createTransport({

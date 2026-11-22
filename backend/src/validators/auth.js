@@ -1,22 +1,23 @@
 const { AppError } = require("../lib/errors");
 
-// Only plain address characters: the mail library reads , ; < ( and others as separators, so
-// "a,b@mail.ugm.ac.id" would send the code to a different mailbox from the one saved.
+// Hanya karakter alamat biasa: library email membaca , ; < ( dan lainnya sebagai pemisah, jadi
+// "a,b@mail.ugm.ac.id" akan mengirim kode ke mailbox yang berbeda dari yang disimpan.
 const EMAIL_FORMAT = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const STUDENT_EMAIL_FORMAT = /^[a-z0-9._%+-]+@mail\.ugm\.ac\.id$/;
-const MAX_EMAIL_LENGTH = 254; // the longest address email allows; the database index needs a limit too
+const MAX_EMAIL_LENGTH = 254; // alamat terpanjang yang diizinkan email; index database juga butuh batas
 const CODE_FORMAT = /^\d{6}$/;
 const MIN_PASSWORD_BYTES = 8;
-const MAX_PASSWORD_BYTES = 72; // bcrypt ignores everything after 72 bytes
+const MAX_PASSWORD_BYTES = 72; // bcrypt mengabaikan semua byte setelah byte ke-72
 const NIM_FORMAT = /^\d{2}\/\d{6}\/[A-Z]{2}\/\d{5}$/;
 const MAX_PROGRAMME_LENGTH = 100;
 
-// Emails are saved and compared in one form, so capitals can't create a second account.
+// Email disimpan dan dibandingkan dalam satu bentuk, supaya huruf kapital tidak bisa membuat akun kedua.
 function normalizeEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-// The database can't take a \0 or a broken Unicode character, and answers with an error we'd show as 500.
+// Database tidak bisa menerima \0 atau karakter Unicode yang rusak, dan menjawab dengan error yang akan
+// tampil sebagai 500.
 function isStorableText(value) {
   return !value.includes("\0") && value.isWellFormed();
 }
@@ -58,8 +59,8 @@ function validateEmail(body) {
   return { email };
 }
 
-// An email, a 6-digit code and a password. verify-email sends the password as "password",
-// reset as "newPassword"; either way it comes back as password.
+// Email, kode 6 digit, dan password. verify-email mengirim password sebagai "password",
+// reset sebagai "newPassword"; keduanya dikembalikan sebagai password.
 function validateVerification(body, passwordField = "password") {
   const email = normalizeEmail(body?.email);
   const code = body?.code;
@@ -77,7 +78,6 @@ function validateVerification(body, passwordField = "password") {
   return { email, code, password };
 }
 
-// One check per profile field. Each returns what's wrong with the trimmed value, or nothing.
 const PROFILE_CHECKS = {
   name: (value) => (value ? null : "Name is required."),
   studentNumber: (value) => (NIM_FORMAT.test(value) ? null : "NIM must look like 22/498765/PA/21456."),
@@ -87,7 +87,6 @@ const PROFILE_CHECKS = {
   },
 };
 
-// Checks the named fields and returns them trimmed.
 function checkProfileFields(body, fieldNames) {
   const fields = {};
   const details = {};
@@ -104,12 +103,10 @@ function checkProfileFields(body, fieldNames) {
   return fields;
 }
 
-// All three fields are required.
 function validateProfile(body) {
   return checkProfileFields(body, Object.keys(PROFILE_CHECKS));
 }
 
-// Only the fields that were sent are checked and changed.
 function validateProfileChanges(body) {
   const sent = Object.keys(PROFILE_CHECKS).filter((fieldName) => body?.[fieldName] !== undefined);
   if (sent.length === 0) {
@@ -120,7 +117,6 @@ function validateProfileChanges(body) {
 
 module.exports = {
   failIfAny,
-  normalizeEmail,
   validateCredentials,
   validateRegistration,
   validateEmail,

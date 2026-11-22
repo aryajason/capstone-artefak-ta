@@ -17,8 +17,8 @@ function readUserId(req) {
   }
 }
 
-// Loads the user from the database on each request, so a deleted user or a changed role takes
-// effect immediately. Sets req.user.
+// Pengguna diambil dari database di setiap request, supaya pengguna yang dihapus atau role yang diganti
+// langsung berlaku. Hasilnya disimpan di req.user.
 async function requireAuth(req, res, next) {
   const user = await prisma.user.findUnique({ where: { id: readUserId(req) } });
   if (!user) throw unauthenticated();
@@ -26,7 +26,7 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-// Use after requireAuth.
+// Pakai setelah requireAuth.
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
@@ -36,7 +36,7 @@ function requireRole(...roles) {
   };
 }
 
-// Use after requireAuth.
+// Pakai setelah requireAuth.
 function requireCompleteProfile(req, res, next) {
   if (!toUser(req.user).profileComplete) {
     throw new AppError(403, "PROFILE_INCOMPLETE", "Please fill in your profile first.");

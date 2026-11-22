@@ -11,7 +11,7 @@ const { generateConfirmationCode } = require("../src/services/confirmation-code"
 
 const CONTENT = "hello world";
 
-// Reads the answer as raw bytes too, so a streamed PDF can be compared.
+// Membaca jawaban juga sebagai byte mentah, supaya PDF yang di-stream bisa dibandingkan.
 const get = (user, path) => {
   const req = request(app)
     .get(path)
@@ -29,7 +29,7 @@ const get = (user, path) => {
 };
 const staff = (role) => createUser({ role, studentNumber: null, programme: null });
 
-// A submission with one file; VERIFIED ones get a code, verified at verifiedAt.
+// Submission dengan satu file; yang VERIFIED mendapat kode, diverifikasi pada verifiedAt.
 async function createArtifact(student, { verifiedAt = new Date(), status = "VERIFIED", ...fields } = {}) {
   const id = crypto.randomUUID();
   return prisma.submission.create({
@@ -56,12 +56,11 @@ async function createArtifact(student, { verifiedAt = new Date(), status = "VERI
     include: { files: true },
   });
 }
-// Puts the file in MinIO for real, so it can be streamed.
+// Menaruh file di MinIO sungguhan, supaya bisa di-stream.
 const storeFile = (file) =>
   storage.client.send(
     new PutObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: file.storageKey, Body: CONTENT }),
   );
-// Adds a dataset next to the thesis PDF.
 const addDataset = (artifact) =>
   prisma.artifactFile.create({
     data: {
@@ -242,7 +241,7 @@ test("the owner and an admin view and download a submission's files in any state
   }
   assert.equal((await get(owner, `${base}/no-such-file/download`)).status, 404);
 
-  // The file row exists, but its upload never finished.
+  // Baris file-nya ada, tetapi upload-nya tidak pernah selesai.
   const notUploaded = await createArtifact(owner, { status: "DRAFT" });
   const missing = await get(owner, `/submissions/${notUploaded.id}/files/${notUploaded.files[0].id}/view`);
   assert.equal(missing.status, 404);

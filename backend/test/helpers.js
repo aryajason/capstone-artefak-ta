@@ -6,13 +6,13 @@ const bcrypt = require("bcryptjs");
 const backendDir = path.join(__dirname, "..");
 require("dotenv").config({ path: path.join(backendDir, ".env"), quiet: true });
 
-// Tests empty the tables, so they get their own database. This must happen before anything loads Prisma.
+// Test mengosongkan tabel, jadi test punya database sendiri. Ini harus terjadi sebelum ada yang me-load Prisma.
 const testUrl = new URL(process.env.DATABASE_URL);
 testUrl.pathname = "/artefak_ta_test";
 process.env.DATABASE_URL = testUrl.toString();
 process.env.MINIO_BUCKET = "ta-artifacts-test";
 
-// Creates the test database if it's missing and brings it up to the latest migration.
+// Membuat database test kalau belum ada dan menjalankan migration sampai yang terbaru.
 execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], {
   cwd: backendDir,
   env: process.env,
@@ -22,7 +22,7 @@ execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migra
 const prisma = require("../src/lib/prisma");
 const emailService = require("../src/services/email");
 
-// A stand-in for real email: records each code instead of sending it.
+// Pengganti email sungguhan: mencatat setiap kode, bukan mengirimnya.
 const sentCodes = [];
 let mailIsDown = false;
 
@@ -31,7 +31,6 @@ mock.method(emailService, "sendVerificationCode", async (to, code) => {
   sentCodes.push({ to, code });
 });
 
-// The same for the confirmation code an admin's verify sends.
 const sentConfirmations = [];
 
 mock.method(emailService, "sendConfirmationCode", async (to, code, title) => {
@@ -39,7 +38,6 @@ mock.method(emailService, "sendConfirmationCode", async (to, code, title) => {
   sentConfirmations.push({ to, code, title });
 });
 
-// And for the password reset code.
 const sentResetCodes = [];
 
 mock.method(emailService, "sendPasswordResetCode", async (to, code) => {
@@ -52,11 +50,11 @@ function mailShouldFail(value) {
 }
 
 const TEST_PASSWORD = "test-password-1";
-const testPasswordHash = bcrypt.hashSync(TEST_PASSWORD, 4); // low cost: tests make many users
+const testPasswordHash = bcrypt.hashSync(TEST_PASSWORD, 4); // cost rendah: test membuat banyak user
 
 let userCount = 0;
 
-// A safety net: refuse to empty anything but a test database.
+// Pengaman: menolak mengosongkan apa pun selain database test.
 async function resetDb() {
   const databaseName = new URL(process.env.DATABASE_URL).pathname.slice(1);
   if (!databaseName.endsWith("_test")) {
@@ -69,8 +67,8 @@ async function resetDb() {
   mailIsDown = false;
 }
 
-// A verified student with a complete profile, unless the fields say otherwise.
-// { verified: false } makes a student who registered but hasn't verified: no password, no profile.
+// Mahasiswa terverifikasi dengan profil lengkap, kecuali fields menentukan lain.
+// { verified: false } membuat mahasiswa yang sudah daftar tetapi belum verifikasi: tanpa password, tanpa profil.
 async function createUser({ verified = true, ...fields } = {}) {
   userCount += 1;
   const email = fields.email ?? `student${userCount}@mail.ugm.ac.id`;

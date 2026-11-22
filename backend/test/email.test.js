@@ -28,7 +28,7 @@ test("the wait is a full 60 seconds if the last send time was just cleared", () 
 });
 
 test("sendVerificationCode gives up instead of hanging when mail is down", async () => {
-  // Accepts the connection and then says nothing, like a stuck mail server.
+  // Menerima koneksi lalu diam saja, seperti mail server yang macet.
   const sockets = [];
   const silent = net.createServer((socket) => sockets.push(socket));
   await new Promise((resolve) => silent.listen(0, "127.0.0.1", resolve));

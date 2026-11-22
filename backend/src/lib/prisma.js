@@ -1,6 +1,6 @@
 const { PrismaClient } = require("@prisma/client");
 
-// One shared database client for the whole app; import this instead of creating new ones.
+// Satu database client bersama untuk seluruh aplikasi; import ini, jangan membuat client baru.
 const prisma = new PrismaClient();
 
 module.exports = prisma;

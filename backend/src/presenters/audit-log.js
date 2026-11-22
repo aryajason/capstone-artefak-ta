@@ -1,5 +1,5 @@
-// One audit log entry as GET /admin/audit-logs shows it. Needs actor and submission loaded.
-// details is passed on as each action saved it (see the table in docs/api.md).
+// Satu entri audit log seperti yang ditampilkan GET /admin/audit-logs. Actor dan submission harus sudah di-load.
+// details diteruskan apa adanya, sesuai yang disimpan tiap action (lihat tabel di docs/api.md).
 function toAuditLog(entry) {
   return {
     id: entry.id,

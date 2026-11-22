@@ -16,7 +16,7 @@ router.use(requireAuth, requireRole("ADMIN"));
 
 router.get("/stats", async (req, res) => {
   const groups = await prisma.submission.groupBy({ by: ["status"], _count: { _all: true } });
-  // States with no submissions don't come back from the database, so they start at 0.
+  // Status yang tidak punya submission tidak dikembalikan database, jadi nilainya dimulai dari 0.
   const byStatus = Object.fromEntries(STATUSES.map((status) => [status, 0]));
   for (const group of groups) byStatus[group.status] = group._count._all;
   const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);

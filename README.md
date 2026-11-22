@@ -1,53 +1,57 @@
 # Artefak TA Repository
 
-UGM DIKE capstone. Students upload their thesis (TA) artifacts, an admin verifies them, the student gets a
-confirmation code by email, and Admin Fakultas checks that code.
+Proyek capstone DIKE UGM. Website ini dipakai mahasiswa untuk meng-upload artefak Tugas Akhir (TA): PDF skripsi,
+dataset, dan source code. Admin memverifikasi artefak tersebut, lalu mahasiswa menerima kode konfirmasi lewat email.
+Admin Fakultas memakai kode itu untuk memastikan artefak TA mahasiswa sudah lengkap dan terverifikasi.
 
-The plan is in [docs/plan.md](docs/plan.md), the API contract in [docs/api.md](docs/api.md), and what's done
-and what's next in [docs/progress.md](docs/progress.md).
+## Alur utama
 
-## Run the frontend in GitHub Codespaces
+1. **Upload.** Mahasiswa mendaftar dengan email `@mail.ugm.ac.id`, mengisi profil, membuat submission, meng-upload
+   file-nya, lalu mengirimkannya untuk direview.
+2. **Verifikasi.** Admin mereview submission. Admin bisa memverifikasinya, atau mengembalikannya dengan catatan
+   revisi. Setelah revisi, mahasiswa mengirim ulang beserta catatan perubahan.
+3. **Kode lewat email.** Saat submission terverifikasi, mahasiswa menerima kode konfirmasi seperti
+   `TA-8F3K-Q7XM-2PHD`.
+4. **Cek kode.** Admin Fakultas memasukkan kode itu dan melihat apakah kodenya valid. Kalau ada masalah, Admin
+   Fakultas bisa me-revoke kode tersebut beserta alasannya.
 
-No installs needed on your own computer.
+Artefak yang sudah terverifikasi muncul di repository dan bisa dicari oleh semua user yang login. PDF skripsi hanya
+bisa dilihat di halaman, tidak bisa di-download.
 
-1. On the repo's GitHub page, click **Code** → **Codespaces** → **Create codespace on main**.
-2. Wait until setup finishes. It installs the frontend's packages for you (`npm ci`), which takes a minute or two.
-3. In the Codespace terminal, run:
+## Tiga role
 
-   ```sh
-   cd frontend
-   npm run dev
-   ```
+| Role | Siapa | Yang bisa dilakukan |
+| --- | --- | --- |
+| `STUDENT` | Mahasiswa | Upload artefak, mengirim untuk direview, merevisi, melihat status dan kode konfirmasi |
+| `ADMIN` | Admin | Mereview antrean submission, memverifikasi atau meminta revisi, melihat statistik dan audit log |
+| `FACULTY_ADMIN` | Admin Fakultas | Mengecek kode konfirmasi, me-revoke kode, melihat riwayat pengecekan |
 
-4. The app opens in a new browser tab. If it doesn't, open the **Ports** tab, find port **5173**, and click the
-   globe icon.
-5. Log in with one of the buttons under "Log in as a fake user".
+Tidak ada pengunjung anonim: selain halaman login dan registrasi, semua halaman butuh login.
 
-Notes:
-- Only the frontend runs in Codespaces. The backend and Docker services don't, but the frontend doesn't need
-  them yet (it uses a fake login).
-- If someone added packages after your Codespace was made, run `npm ci` in `frontend/` again.
-- Port 5173 is private: only you can open the link. To show someone, right-click the port in the **Ports** tab
-  → **Port Visibility** → **Public**.
-- Stop the dev server with `Ctrl+C`. Stop the Codespace when you're done (GitHub's free hours are limited):
-  **Code** → **Codespaces** → **…** → **Stop codespace**.
+## Stack
 
-## Run everything on your own computer
+- **Frontend:** React, Vite, TypeScript, Tailwind CSS, React Router (di `frontend/`)
+- **Backend:** Node.js, Express 5, Prisma 5, PostgreSQL (di `backend/`)
+- **Penyimpanan file:** MinIO (kompatibel dengan S3), setiap file dienkripsi (SSE-S3, AES-256)
+- **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim)
+- Semuanya berjalan dengan Docker Compose
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, and Node.js for the frontend.
+## Menjalankan dengan Docker
 
-1. Start the backend and its services with one command:
+Yang dibutuhkan: [Docker Desktop](https://www.docker.com/products/docker-desktop/) yang sedang berjalan, dan Node.js
+untuk frontend.
+
+1. Jalankan backend dan semua service-nya:
 
    ```sh
    cp .env.example .env
    docker compose up --build
    ```
 
-   This starts the database, file storage (MinIO), the mail inbox (Mailpit) and the backend. The backend sets up
-   the database and adds the test users and demo data by itself. It's ready when the log says
-   `Backend running on http://localhost:3000`.
+   Perintah ini menyalakan database, MinIO, Mailpit, dan backend. Backend menyiapkan database serta mengisi test user
+   dan data demo dengan sendirinya. Backend siap kalau log menampilkan `Backend running on http://localhost:3000`.
 
-2. In a second terminal, start the frontend:
+2. Di terminal kedua, jalankan frontend:
 
    ```sh
    cd frontend
@@ -55,35 +59,61 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) runni
    npm run dev
    ```
 
-| What | Where |
+| Apa | Alamat |
 | --- | --- |
 | Frontend | http://localhost:5173 |
-| Backend health check | http://localhost:3000/health |
-| Emails (Mailpit) | http://localhost:8025 |
-| Files (MinIO console) | http://localhost:9001 |
+| Health check backend | http://localhost:3000/health |
+| Email (Mailpit) | http://localhost:8025 |
+| File (MinIO console) | http://localhost:9001 |
 
-Demo logins and confirmation codes to try are in
-[docs/superpowers/plans/2026-11-03-stats-demo-seed.md](docs/superpowers/plans/2026-11-03-stats-demo-seed.md).
-A Postman collection is in [docs/postman/](docs/postman/README.md).
+Catatan:
+- Setiap `docker compose up` mengembalikan data demo ke awal. Data lain yang kamu buat tetap ada.
+- `Ctrl+C` menghentikan semuanya. `docker compose down` menghapus container, tetapi datanya tetap tersimpan.
+- Setelah pull kode backend baru, tetap pakai `--build` supaya image backend dibuat ulang.
 
-Notes:
-- Every `docker compose up` resets the demo data, so a code revoked while practising comes back. Anything else you
-  created stays.
-- `Ctrl+C` stops everything. `docker compose down` removes the containers but keeps the data.
-- After pulling new backend code, keep `--build` so the backend image is rebuilt.
+### Development backend
 
-### Backend development
-
-To change backend code with automatic reload, run the services in Docker and the backend on your computer:
+Supaya backend otomatis reload saat kodenya diubah, jalankan service-nya di Docker dan backend di komputer sendiri:
 
 ```sh
 docker compose up -d postgres minio mailpit
 cd backend
-cp .env.example .env   # first time only
+cp .env.example .env   # hanya pertama kali
 npm install
 npx prisma migrate dev
 npx prisma db seed
 npm run dev
 ```
 
-Tests: `cd backend && npm test` (needs the Docker services running).
+Test: `cd backend && npm test` (service Docker harus sedang berjalan).
+
+### Frontend di GitHub Codespaces
+
+Frontend juga bisa dijalankan tanpa install apa pun di komputer sendiri:
+
+1. Di halaman GitHub repo, klik **Code** → **Codespaces** → **Create codespace on main**, lalu tunggu sampai
+   setup selesai (`npm ci` berjalan otomatis).
+2. Di terminal Codespace, jalankan `cd frontend` lalu `npm run dev`. Aplikasi terbuka di tab baru. Kalau tidak,
+   buka tab **Ports** dan klik ikon globe di port **5173**.
+
+Hanya frontend yang berjalan di Codespaces; untuk sekarang frontend masih memakai login palsu, jadi belum butuh
+backend. Port 5173 bersifat private; untuk menunjukkannya ke orang lain, klik kanan port-nya → **Port Visibility**
+→ **Public**. Matikan Codespace setelah selesai, karena jam gratis GitHub terbatas.
+
+## Dokumentasi API dan Postman
+
+- **Kontrak API:** [docs/api.md](docs/api.md), berisi semua endpoint, siapa yang boleh memanggilnya, serta contoh
+  request dan response.
+- **Postman collection:** [docs/postman/](docs/postman/README.md), berisi request utama dalam urutan demo, cara
+  menjalankannya, akun demo dan kode untuk dicoba, serta error case yang bisa dicoba manual.
+- Rencana proyek ada di [docs/plan.md](docs/plan.md), keputusan yang dibuat setelahnya ada di
+  [docs/decisions.md](docs/decisions.md), dan progres ada di [docs/progress.md](docs/progress.md).
+
+## Tim
+
+| Nama | Peran |
+| --- | --- |
+| Arya | Backend |
+| Davi | Frontend |
+| Devina | Desain UI/UX (Figma) |
+| Aurora | Manajemen proyek dan QA |
