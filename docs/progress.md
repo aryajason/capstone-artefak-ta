@@ -107,6 +107,10 @@ Update this after each piece of work: what got done, what's next, anything block
   files (SSE-S3, AES-256) with the static key `MINIO_KMS_SECRET_KEY`; the backend turns on default encryption for
   the bucket when it starts. Nothing broke: 193 backend tests pass, and the Postman collection passes against the
   Docker stack (36 requests, 64 checks). Limits in `docs/decisions.md`.
+- 2026-11-22 (lecturer assistant's feedback), branch `feat/pdf-size-limit` (PR #22): the thesis PDF (`DOCUMENT`)
+  is limited to 30 MB; other files keep 100 MB. Checked on the declared size, at submit and when replacing the PDF;
+  the `FILE_TOO_LARGE` message names the limit. 196 backend tests pass; the Postman collection passes against the
+  Docker backend (39 requests, 69 checks). See `docs/decisions.md` (2026-11-22).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` (it has a public demo encryption key; make your own with `openssl rand -base64 32`)

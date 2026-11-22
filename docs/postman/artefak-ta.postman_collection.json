@@ -54,6 +54,10 @@
       "value": ""
     },
     {
+      "key": "datasetFileId",
+      "value": ""
+    },
+    {
       "key": "uploadUrl",
       "value": ""
     },
@@ -464,6 +468,115 @@
               "raw": "{\n  \"title\": \"Postman Test Thesis\",\n  \"abstract\": \"Made by the Postman collection.\",\n  \"keywords\": [\n    \"postman\"\n  ],\n  \"year\": 2026,\n  \"advisor\": \"Dr. Budi Santoso\",\n  \"accessPolicy\": \"PUBLIC\"\n}"
             },
             "url": "{{baseUrl}}/submissions"
+          }
+        },
+        {
+          "name": "A 31 MB PDF is refused (limit 30 MB)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 413\", () => pm.response.to.have.status(413));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"FILE_TOO_LARGE\", () => pm.expect(error.code).to.equal(\"FILE_TOO_LARGE\"));",
+                  "pm.test(\"names the 30 MB limit\", () => pm.expect(error.message).to.include(\"30 MB\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DOCUMENT\",\n  \"fileName\": \"too-big-thesis.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"sizeBytes\": 32505856\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "A 31 MB dataset gets a link (limit 100 MB)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"datasetFileId\", pm.response.json().file.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DATASET\",\n  \"fileName\": \"postman-data.csv\",\n  \"mimeType\": \"text/csv\",\n  \"sizeBytes\": 32505856\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "Remove the dataset again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{datasetFileId}}"
           }
         },
         {

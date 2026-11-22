@@ -5,6 +5,20 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 **Add an entry here whenever we make or change a decision.**
 
+## 2026-11-22
+
+- **The thesis PDF is limited to 30 MB; other files keep 100 MB** (the lecturer assistant's feedback).
+  - Why: the lecturer assistant asked for a smaller limit for the thesis PDF.
+  - `DOCUMENT` (the thesis PDF): at most 30 MB (31,457,280 bytes). `DATASET`, `SOURCE_CODE` and `OTHER`: at most
+    100 MB, as before. `OTHER` stays at 100 MB because the thesis itself must always be the `DOCUMENT` file.
+  - Checked in all three places: the declared size when asking for an upload link, the real size in MinIO at
+    submit, and the real size of a new PDF when it replaces the old one. A file over its limit is deleted and the
+    answer is `413 FILE_TOO_LARGE`, with a message that names the limit ("The thesis PDF can be at most 30 MB." or
+    "A DATASET file can be at most 100 MB.").
+  - 196 backend tests pass, including a 31 MB PDF that is refused and a 31 MB dataset that is accepted. The Postman
+    collection passes against the Docker backend (39 requests, 69 checks).
+  - Replaced: one limit of 100 MB for every file.
+
 ## 2026-11-19
 
 - **Stored files are encrypted in MinIO (SSE-S3, AES-256), and the website still works** (the lecturer assistant's

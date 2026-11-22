@@ -1,6 +1,7 @@
 const { AppError } = require("../lib/errors");
 const { failIfAny } = require("./auth");
 
+const MAX_PDF_BYTES = 31457280; // 30 MB
 const MAX_FILE_BYTES = 104857600; // 100 MB
 const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
@@ -86,7 +87,7 @@ function validateFile(body) {
   if (!ALLOWED_EXTENSIONS[kind].some((extension) => lowerName.endsWith(extension))) {
     throw new AppError(400, "UNSUPPORTED_FILE_TYPE", `A ${kind} file must be: ${ALLOWED_EXTENSIONS[kind].join(", ")}.`);
   }
-  if (sizeBytes > MAX_FILE_BYTES) throw fileTooLarge();
+  if (sizeBytes > maxBytes(kind)) throw fileTooLarge(kind);
 
   // Browser mengosongkan tipe untuk file yang tidak dikenalinya.
   return { kind, fileName, sizeBytes, mimeType: text(body?.mimeType) || "application/octet-stream" };
@@ -165,12 +166,17 @@ function validateRevisionNote(body) {
   return revisionNote;
 }
 
-function fileTooLarge() {
-  return new AppError(413, "FILE_TOO_LARGE", "A file can be at most 100 MB.");
+function maxBytes(kind) {
+  return kind === "DOCUMENT" ? MAX_PDF_BYTES : MAX_FILE_BYTES;
+}
+
+function fileTooLarge(kind) {
+  const message =
+    kind === "DOCUMENT" ? "The thesis PDF can be at most 30 MB." : `A ${kind} file can be at most 100 MB.`;
+  return new AppError(413, "FILE_TOO_LARGE", message);
 }
 
 module.exports = {
-  MAX_FILE_BYTES,
   STATUSES,
   readPage,
   validateSubmission,
@@ -182,5 +188,6 @@ module.exports = {
   validateAuditLogFilters,
   validateRevisionNote,
   validateChangeNote,
+  maxBytes,
   fileTooLarge,
 };
