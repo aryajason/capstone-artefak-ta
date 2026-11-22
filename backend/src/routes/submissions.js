@@ -8,13 +8,13 @@ const emailService = require("../services/email");
 const { generateConfirmationCode } = require("../services/confirmation-code");
 const { toFile, toSubmission, toSubmissionSummary } = require("../presenters/submission");
 const {
-  MAX_FILE_BYTES,
   validateSubmission,
   validateSubmissionChanges,
   validateFile,
   validateListFilters,
   validateRevisionNote,
   validateChangeNote,
+  maxBytes,
   fileTooLarge,
 } = require("../validators/submissions");
 
@@ -257,10 +257,10 @@ router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
       fileIds: [newFile.id],
     });
   }
-  if (size > MAX_FILE_BYTES) {
+  if (size > maxBytes(newFile.kind)) {
     await storage.deleteFile(newFile.storageKey);
     await prisma.artifactFile.delete({ where: { id: newFile.id } });
-    throw fileTooLarge();
+    throw fileTooLarge(newFile.kind);
   }
   const checksum = await storage.getFileChecksum(newFile.storageKey);
 
@@ -313,11 +313,11 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
   }
 
   // Upload link tidak bisa membatasi ukuran, jadi pengecekan inilah yang benar-benar menentukan.
-  const oversized = files.filter((file, i) => sizes[i] > MAX_FILE_BYTES);
+  const oversized = files.filter((file, i) => sizes[i] > maxBytes(file.kind));
   if (oversized.length > 0) {
     await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
     await prisma.artifactFile.deleteMany({ where: { id: { in: oversized.map((file) => file.id) } } });
-    throw fileTooLarge();
+    throw fileTooLarge(oversized[0].kind);
   }
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));

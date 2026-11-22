@@ -88,7 +88,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | 409 | `CODE_ALREADY_REVOKED` | Revoking a code that is already revoked | Shows the message, reloads |
 | 409 | `EMAIL_ALREADY_REGISTERED` | Registering an email that already has a verified account | Offers to log in |
 | 409 | `PROFILE_LOCKED` | A student edits their profile after their first submission | Says to ask an admin |
-| 413 | `FILE_TOO_LARGE` | A file is over 100 MB | Shows the message |
+| 413 | `FILE_TOO_LARGE` | The thesis PDF is over 30 MB, or another file is over 100 MB | Shows the message |
 | 429 | `TOO_MANY_ATTEMPTS` | 5 wrong tries on the email code | Offers to send a new code |
 | 429 | `RESEND_TOO_SOON` | Asking for a new code within 60 seconds of the last | Shows how long to wait (`details.retryAfterSeconds`) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected | Shows the generic error state |
@@ -178,9 +178,12 @@ the token.
 
 ### Files
 
-- **Max 100 MB per file** (100 × 1024 × 1024 = 104,857,600 bytes). Checked twice: against the size the browser
-  declares before uploading, and against the real size in MinIO when the student submits. A file over the limit
-  is deleted from MinIO and the request answers `413 FILE_TOO_LARGE`.
+- **Max size per file:** 30 MB for the thesis PDF (`DOCUMENT`, 30 × 1024 × 1024 = 31,457,280 bytes), and 100 MB
+  for `DATASET`, `SOURCE_CODE` and `OTHER` (100 × 1024 × 1024 = 104,857,600 bytes). Checked against the size
+  the browser declares before uploading, against the real size in MinIO when the student submits, and against the
+  real size of a new PDF when it replaces the old one. A file over its limit is deleted from MinIO and the request
+  answers `413 FILE_TOO_LARGE`, with a message that names the limit: "The thesis PDF can be at most 30 MB." or
+  "A DATASET file can be at most 100 MB." (with the file's kind).
 - **At most 10 files per submission**, and **exactly one `DOCUMENT`** (the thesis PDF) before it can be submitted.
   A second PDF answers `400 VALIDATION_ERROR` on submit: during a revision, replace the old PDF instead.
 - **Allowed file extensions** per kind (checked by extension, because browsers report file types inconsistently;
@@ -206,7 +209,7 @@ the token.
 2. For each file, `POST /submissions/:id/files` checks the name, kind and size, and answers with a presigned upload URL.
 3. The browser `PUT`s the file straight to that URL, with the `Content-Type` header from step 2.
    The file never passes through the backend.
-4. `POST /submissions/:id/submit` checks every file really is in MinIO and under 100 MB, stores the checksums, and
+4. `POST /submissions/:id/submit` checks every file really is in MinIO and under its size limit, stores the checksums, and
    changes the state to `SUBMITTED`.
 
 ### Revision flow, step by step
@@ -899,7 +902,7 @@ Errors: `401`, `403`, `404`.
 Replaces the thesis PDF `:fileId` with a new one that was already added and uploaded (steps 1–2 of the
 [revision flow](#revision-flow-step-by-step)). Both must be `DOCUMENT` files of this submission. The backend:
 
-1. Checks the new PDF is really in MinIO and under 100 MB (an oversized one is deleted).
+1. Checks the new PDF is really in MinIO and under 30 MB (an oversized one is deleted).
 2. Saves its real size and SHA-256 checksum.
 3. In one transaction: deletes the old file, and writes a `FILE_REPLACED` audit entry with both file names and
    checksums. Then deletes the old file from MinIO.
@@ -926,7 +929,8 @@ Sends the submission for review. The backend:
 1. From `NEED_REVISION`: checks the `changeNote` (required, 1–1000 characters after trimming spaces). From `DRAFT`
    no note is needed, and one that is sent is ignored.
 2. Checks there is exactly one `DOCUMENT` file.
-3. Checks every file is really in MinIO and under 100 MB (an oversized file is deleted).
+3. Checks every file is really in MinIO and under its size limit: 30 MB for the PDF, 100 MB for other files (an
+   oversized file is deleted).
 4. Saves each file's real size and SHA-256 checksum, and the `changeNote`.
 5. Changes the state to `SUBMITTED` and writes the audit log entry (with `details.changeNote` on a resubmit).
 
@@ -1650,6 +1654,8 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 13. **File limits**: 10 files per submission, at least one `DOCUMENT`, the extension list above, and
     100 MB = 104,857,600 bytes. OK?
     **Changed (lecturer assistant's review):** exactly one `DOCUMENT`; a revision replaces it.
+    **Changed (lecturer assistant's feedback, 2026-11-22):** the thesis PDF (`DOCUMENT`) is at most 30 MB; other
+    files keep 100 MB.
 14. **Login token** lasts 8 hours with no refresh. When it expires, the next request gets `401` and the frontend
     sends the user to log in again.
 15. **Failed emails.** If the code email fails, `emailSent` is `false`. Is a "resend code" endpoint needed for the

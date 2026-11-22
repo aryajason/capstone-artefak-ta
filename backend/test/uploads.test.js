@@ -9,6 +9,8 @@ const { signToken } = require("../src/services/token");
 
 const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
 const PDF_FILE = { kind: "DOCUMENT", fileName: "thesis.pdf", mimeType: "application/pdf", sizeBytes: 11 };
+const DATASET_FILE = { kind: "DATASET", fileName: "data.csv", mimeType: "text/csv", sizeBytes: 11 };
+const MB = 1024 * 1024;
 
 const bearer = (user) => `Bearer ${signToken(user).token}`;
 const post = (user, path, body) => request(app).post(path).set("Authorization", bearer(user)).send(body);
@@ -137,16 +139,22 @@ test("a file type that isn't allowed for its kind gets 400 UNSUPPORTED_FILE_TYPE
   assert.equal(capitals.status, 201);
 });
 
-test("a declared size: 100 MB passes, one byte more gets 413", async () => {
+test("a declared size: a PDF up to 30 MB, other files up to 100 MB", async () => {
   const student = await createUser();
   const submission = await createSubmission(student);
 
-  const atLimit = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 104857600 });
-  const overLimit = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 104857601 });
+  const pdfAtLimit = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 30 * MB });
+  const pdfOver = await addFile(student, submission, { ...PDF_FILE, sizeBytes: 31 * MB });
+  const dataset = await addFile(student, submission, { ...DATASET_FILE, sizeBytes: 31 * MB });
+  const datasetOver = await addFile(student, submission, { ...DATASET_FILE, sizeBytes: 100 * MB + 1 });
 
-  assert.equal(atLimit.status, 201);
-  assert.equal(overLimit.status, 413);
-  assert.equal(overLimit.body.error.code, "FILE_TOO_LARGE");
+  assert.equal(pdfAtLimit.status, 201);
+  assert.equal(pdfOver.status, 413);
+  assert.equal(pdfOver.body.error.code, "FILE_TOO_LARGE");
+  assert.equal(pdfOver.body.error.message, "The thesis PDF can be at most 30 MB.");
+  assert.equal(dataset.status, 201);
+  assert.equal(datasetOver.status, 413);
+  assert.equal(datasetOver.body.error.message, "A DATASET file can be at most 100 MB.");
 });
 
 test("an 11th file gets 400", async () => {
@@ -312,6 +320,23 @@ test("during a revision the new PDF replaces the old one, and the swap is logged
   assert.equal(resubmit.status, 200);
 });
 
+test("a replacement PDF over 30 MB gets 413 and is deleted; the old PDF stays", async () => {
+  const student = await createUser();
+  const { submission, oldFile } = await createRevision(student);
+  const { body } = await addFile(student, submission, { ...PDF_FILE, fileName: "thesis-v2.pdf" });
+  const { storageKey } = await prisma.artifactFile.findUnique({ where: { id: body.file.id } });
+  await putFile(body.upload, Buffer.alloc(31 * MB));
+
+  const res = await replace(student, submission.id, oldFile.id, body.file.id);
+
+  assert.equal(res.status, 413);
+  assert.equal(res.body.error.message, "The thesis PDF can be at most 30 MB.");
+  assert.equal(await storage.getFileSize(storageKey), null);
+  const files = await prisma.artifactFile.findMany();
+  assert.deepEqual(files.map((file) => file.id), [oldFile.id]);
+  assert.equal(await storage.getFileSize(oldFile.storageKey), 11);
+});
+
 test("replacing needs the owner and NEED_REVISION", async () => {
   const owner = await createUser();
   const other = await createUser();
@@ -368,19 +393,53 @@ test("a file that never reached MinIO gets 400 FILE_NOT_UPLOADED naming it", asy
   assert.deepEqual(res.body.error.details, { fileIds: [body.file.id] });
 });
 
-test("a real file over 100 MB gets 413 and is deleted", async () => {
+test("a real PDF over 30 MB gets 413 at submit and is deleted", async () => {
   const student = await createUser();
   const submission = await createSubmission(student);
   const { body } = await addFile(student, submission);
   const { storageKey } = await prisma.artifactFile.findUnique({ where: { id: body.file.id } });
-  await putFile(body.upload, Buffer.alloc(104857601));
+  await putFile(body.upload, Buffer.alloc(31 * MB));
 
   const res = await submit(student, submission.id);
 
   assert.equal(res.status, 413);
   assert.equal(res.body.error.code, "FILE_TOO_LARGE");
+  assert.equal(res.body.error.message, "The thesis PDF can be at most 30 MB.");
   assert.equal(await storage.getFileSize(storageKey), null);
   assert.equal(await prisma.artifactFile.count(), 0);
+  assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
+});
+
+test("a real 31 MB dataset is accepted at submit", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const pdf = await addFile(student, submission);
+  await putFile(pdf.body.upload);
+  const dataset = await addFile(student, submission, { ...DATASET_FILE, sizeBytes: 31 * MB });
+  await putFile(dataset.body.upload, Buffer.alloc(31 * MB));
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, "SUBMITTED");
+  assert.equal(res.body.files.find((file) => file.kind === "DATASET").sizeBytes, 31 * MB);
+});
+
+test("a real dataset over 100 MB gets 413 at submit and is deleted", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const pdf = await addFile(student, submission);
+  await putFile(pdf.body.upload);
+  const dataset = await addFile(student, submission, DATASET_FILE);
+  const { storageKey } = await prisma.artifactFile.findUnique({ where: { id: dataset.body.file.id } });
+  await putFile(dataset.body.upload, Buffer.alloc(100 * MB + 1));
+
+  const res = await submit(student, submission.id);
+
+  assert.equal(res.status, 413);
+  assert.equal(res.body.error.message, "A DATASET file can be at most 100 MB.");
+  assert.equal(await storage.getFileSize(storageKey), null);
+  assert.equal(await prisma.artifactFile.count(), 1);
   assert.equal((await prisma.submission.findUnique({ where: { id: submission.id } })).status, "DRAFT");
 });
 
