@@ -111,6 +111,11 @@ Update this after each piece of work: what got done, what's next, anything block
   is limited to 30 MB; other files keep 100 MB. Checked on the declared size, at submit and when replacing the PDF;
   the `FILE_TOO_LARGE` message names the limit. 196 backend tests pass; the Postman collection passes against the
   Docker backend (39 requests, 69 checks). See `docs/decisions.md` (2026-11-22).
+- 2026-11-26 (lecturer assistant's feedback), branch `feat/pdf-watermark`: every viewed thesis PDF gets a
+  watermark (DIKE UGM, the viewer's email, the date and time in WIB) with `pdf-lib` 1.17.1; the file in MinIO is
+  unchanged. A PDF that can't be opened is refused at submit and replace (`400 INVALID_PDF`), and a stored one that
+  can't be shown answers `422 INVALID_PDF` on `/view`. 199 backend tests pass; the Postman collection passes
+  against the Docker backend (39 requests, 70 checks). See `docs/decisions.md` (2026-11-26).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` (it has a public demo encryption key; make your own with `openssl rand -base64 32`)

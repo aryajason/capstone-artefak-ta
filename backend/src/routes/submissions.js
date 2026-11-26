@@ -4,6 +4,7 @@ const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
 const storage = require("../services/storage");
+const { canOpenPdf } = require("../services/pdf");
 const emailService = require("../services/email");
 const { generateConfirmationCode } = require("../services/confirmation-code");
 const { toFile, toSubmission, toSubmissionSummary } = require("../presenters/submission");
@@ -16,6 +17,7 @@ const {
   validateChangeNote,
   maxBytes,
   fileTooLarge,
+  invalidPdf,
 } = require("../validators/submissions");
 
 const MAX_FILES = 10;
@@ -119,13 +121,13 @@ router.get("/:id/files/:fileId/view", requireAuth, requireRole("STUDENT", "ADMIN
   if (file.kind !== "DOCUMENT") {
     throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed. Download the other files.");
   }
-  await storage.streamFile(res, file, { inline: true });
+  await storage.viewPdf(res, file, req.user);
 });
 
 // File apa pun, disimpan oleh browser. Backend yang mengirimkannya, jadi tidak ada link ke MinIO yang diberikan.
 router.get("/:id/files/:fileId/download", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
   const file = findFile(await loadReadableSubmission(req), req.params.fileId);
-  await storage.streamFile(res, file, { inline: false });
+  await storage.streamFile(res, file);
 });
 
 router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
@@ -262,6 +264,11 @@ router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
     await prisma.artifactFile.delete({ where: { id: newFile.id } });
     throw fileTooLarge(newFile.kind);
   }
+  if (!(await canOpenPdf(await storage.readFile(newFile.storageKey)))) {
+    await storage.deleteFile(newFile.storageKey);
+    await prisma.artifactFile.delete({ where: { id: newFile.id } });
+    throw invalidPdf();
+  }
   const checksum = await storage.getFileChecksum(newFile.storageKey);
 
   const [, , , updated] = await prisma.$transaction([
@@ -318,6 +325,14 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
     await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
     await prisma.artifactFile.deleteMany({ where: { id: { in: oversized.map((file) => file.id) } } });
     throw fileTooLarge(oversized[0].kind);
+  }
+
+  // Ekstensi .pdf saja tidak cukup: PDF yang rusak atau dikunci password akan gagal saat dilihat.
+  const pdf = files.find((file) => file.kind === "DOCUMENT");
+  if (!(await canOpenPdf(await storage.readFile(pdf.storageKey)))) {
+    await storage.deleteFile(pdf.storageKey);
+    await prisma.artifactFile.delete({ where: { id: pdf.id } });
+    throw invalidPdf();
   }
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));

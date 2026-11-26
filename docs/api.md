@@ -76,6 +76,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | 400 | `VALIDATION_ERROR` | A field is missing or invalid | Shows the messages next to the fields |
 | 400 | `UNSUPPORTED_FILE_TYPE` | File extension not allowed for this kind | Shows the message |
 | 400 | `FILE_NOT_UPLOADED` | Submitting while a file never reached storage | Asks to upload the file again |
+| 400 | `INVALID_PDF` | At submit or replace: the thesis PDF can't be opened (not a real PDF, damaged, or password-protected). It is deleted | Asks to upload the PDF again |
 | 400 | `INVALID_VERIFICATION_CODE` | The email code is wrong or doesn't exist | Shows the message and the attempts left |
 | 400 | `VERIFICATION_CODE_EXPIRED` | The email code is more than 15 minutes old | Offers to send a new code |
 | 401 | `UNAUTHENTICATED` | No token, or the token is invalid or expired | Logs out, goes to `/login?from=<page>` |
@@ -89,6 +90,7 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | 409 | `EMAIL_ALREADY_REGISTERED` | Registering an email that already has a verified account | Offers to log in |
 | 409 | `PROFILE_LOCKED` | A student edits their profile after their first submission | Says to ask an admin |
 | 413 | `FILE_TOO_LARGE` | The thesis PDF is over 30 MB, or another file is over 100 MB | Shows the message |
+| 422 | `INVALID_PDF` | On `/view`: the stored thesis PDF can't be opened, so it can't be watermarked | Shows the message |
 | 429 | `TOO_MANY_ATTEMPTS` | 5 wrong tries on the email code | Offers to send a new code |
 | 429 | `RESEND_TOO_SOON` | Asking for a new code within 60 seconds of the last | Shows how long to wait (`details.retryAfterSeconds`) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected | Shows the generic error state |
@@ -171,6 +173,12 @@ is needed.
   `GET /submissions/:id/files/:fileId/download`. They can also view the thesis PDF in any state through
   `GET /submissions/:id/files/:fileId/view`, because the admin has to read it before verifying.
 
+**Every viewed PDF is watermarked.** Both view endpoints send a stamped copy, never the stored file. Each page gets
+a diagonal, semi-transparent text: "DIKE UGM · Repository Artefak TA", the viewer's email, and the date and time in
+WIB (e.g. "26 Nov 2026 19:04 WIB"). Same for every role. The file in MinIO is never changed, so its checksum still
+matches. `GET /submissions/:id/files/:fileId/download` sends the original file, without a watermark. If the stored
+PDF can't be opened, `/view` answers `422 INVALID_PDF` instead of sending it without a watermark.
+
 **For the frontend (Davi).** Show the PDF with `react-pdf`, with no download button. The view endpoints need the
 `Authorization` header, so pass it to react-pdf (`file={{ url, httpHeaders: { Authorization: `Bearer ${token}` } }}`)
 or fetch the bytes through `src/api/` and give react-pdf the data. A plain `<a href>` or `<iframe>` won't send
@@ -184,6 +192,10 @@ the token.
   real size of a new PDF when it replaces the old one. A file over its limit is deleted from MinIO and the request
   answers `413 FILE_TOO_LARGE`, with a message that names the limit: "The thesis PDF can be at most 30 MB." or
   "A DATASET file can be at most 100 MB." (with the file's kind).
+- **The thesis PDF must open.** At submit and when it replaces the old one, the backend opens the PDF. One that
+  isn't a real PDF, is damaged, or is password-protected is deleted from MinIO and the database, and the request
+  answers `400 INVALID_PDF`: "The thesis PDF can't be opened. It may be damaged or password-protected. Upload it
+  again."
 - **At most 10 files per submission**, and **exactly one `DOCUMENT`** (the thesis PDF) before it can be submitted.
   A second PDF answers `400 VALIDATION_ERROR` on submit: during a revision, replace the old PDF instead.
 - **Allowed file extensions** per kind (checked by extension, because browsers report file types inconsistently;
@@ -870,15 +882,17 @@ Errors: `401`, `403`, `404`, `409 INVALID_STATE`.
 
 **Who:** `STUDENT` (owner), `ADMIN`, any state · **Pages:** Submission detail, Review submission · **P1**
 
-Shows a `DOCUMENT` file (the thesis PDF) in the page. The answer is the PDF itself, not JSON, with the headers
-`Content-Type: application/pdf`, `Content-Disposition: inline` and `Cache-Control: no-store`. Show it with
-react-pdf (see [Who can see and view what](#who-can-see-and-view-what)).
+Shows a `DOCUMENT` file (the thesis PDF) in the page, with the watermark on every page (the viewer's email and the
+time in WIB). The answer is the PDF itself, not JSON, with the headers `Content-Type: application/pdf`,
+`Content-Disposition: inline` and `Cache-Control: no-store`; `Content-Length` is the size of the watermarked copy.
+Show it with react-pdf (see [Who can see and view what](#who-can-see-and-view-what)).
 
 Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
 
-Response `200 OK`: the PDF.
+Response `200 OK`: the watermarked PDF.
 
-Errors: `401`, `403` (not the owner, or not a `DOCUMENT`), `404`.
+Errors: `401`, `403` (not the owner, or not a `DOCUMENT`), `404`, `422 INVALID_PDF` (the stored PDF can't be
+opened, so it isn't sent).
 
 ### GET /submissions/:id/files/:fileId/download
 
@@ -902,7 +916,7 @@ Errors: `401`, `403`, `404`.
 Replaces the thesis PDF `:fileId` with a new one that was already added and uploaded (steps 1–2 of the
 [revision flow](#revision-flow-step-by-step)). Both must be `DOCUMENT` files of this submission. The backend:
 
-1. Checks the new PDF is really in MinIO and under 30 MB (an oversized one is deleted).
+1. Checks the new PDF is really in MinIO, under 30 MB, and can be opened (one that fails is deleted).
 2. Saves its real size and SHA-256 checksum.
 3. In one transaction: deletes the old file, and writes a `FILE_REPLACED` audit entry with both file names and
    checksums. Then deletes the old file from MinIO.
@@ -918,7 +932,8 @@ Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-
 Response `200 OK`: the updated Submission, still `NEED_REVISION`, with only the new PDF.
 
 Errors: `400 VALIDATION_ERROR` (not two different `DOCUMENT` files), `400 FILE_NOT_UPLOADED` (the new PDF isn't in
-storage), `401`, `403`, `404`, `409 INVALID_STATE` (not `NEED_REVISION`), `413 FILE_TOO_LARGE`.
+storage), `400 INVALID_PDF` (the new PDF can't be opened; it is deleted and the old one stays), `401`, `403`,
+`404`, `409 INVALID_STATE` (not `NEED_REVISION`), `413 FILE_TOO_LARGE`.
 
 ### POST /submissions/:id/submit
 
@@ -931,8 +946,9 @@ Sends the submission for review. The backend:
 2. Checks there is exactly one `DOCUMENT` file.
 3. Checks every file is really in MinIO and under its size limit: 30 MB for the PDF, 100 MB for other files (an
    oversized file is deleted).
-4. Saves each file's real size and SHA-256 checksum, and the `changeNote`.
-5. Changes the state to `SUBMITTED` and writes the audit log entry (with `details.changeNote` on a resubmit).
+4. Checks the thesis PDF can be opened (if not, it is deleted and the answer is `400 INVALID_PDF`).
+5. Saves each file's real size and SHA-256 checksum, and the `changeNote`.
+6. Changes the state to `SUBMITTED` and writes the audit log entry (with `details.changeNote` on a resubmit).
 
 Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`. The first time, with no body. After a
 revision request:
@@ -991,8 +1007,8 @@ Response `200 OK`: the updated Submission.
 ```
 
 Errors: `400 VALIDATION_ERROR` (no `changeNote` on a resubmit, no `DOCUMENT` file, or more than one), `400
-FILE_NOT_UPLOADED` (`details` lists the file ids that aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`,
-`413 FILE_TOO_LARGE`.
+FILE_NOT_UPLOADED` (`details` lists the file ids that aren't in storage), `400 INVALID_PDF` (the thesis PDF can't be
+opened; it is deleted), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
 
 ```json
 {
@@ -1574,17 +1590,18 @@ Errors: `401`, `404 NOT_FOUND`.
 
 **Who:** Logged in, subject to the access policy · **Page:** Artifact detail · **P1**
 
-Shows the thesis PDF in the page. View only: there is no download link. The answer is the PDF itself, not JSON,
-with `Content-Type: application/pdf`, `Content-Disposition: inline` and `Cache-Control: no-store`. Show it with
-react-pdf and no download button (see [Who can see and view what](#who-can-see-and-view-what)).
+Shows the thesis PDF in the page, with the watermark on every page (the viewer's email and the time in WIB). View
+only: there is no download link. The answer is the PDF itself, not JSON, with `Content-Type: application/pdf`,
+`Content-Disposition: inline` and `Cache-Control: no-store`; `Content-Length` is the size of the watermarked copy.
+Show it with react-pdf and no download button (see [Who can see and view what](#who-can-see-and-view-what)).
 
 Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
 
-Response `200 OK`: the PDF.
+Response `200 OK`: the watermarked PDF.
 
 Errors: `401 UNAUTHENTICATED` (no token), `403 FORBIDDEN` (not a `DOCUMENT`: datasets and source code are only
 for the owner and admins), `404 NOT_FOUND` (not verified, `PRIVATE` and not the owner or an admin, or no such
-file).
+file), `422 INVALID_PDF` (the stored PDF can't be opened, so it isn't sent).
 
 ---
 

@@ -5,6 +5,32 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 **Add an entry here whenever we make or change a decision.**
 
+## 2026-11-26
+
+- **Every viewed thesis PDF carries a DIKE UGM watermark** (the lecturer assistant's feedback).
+  - Why: the lecturer assistant pointed out that a view-only PDF can still be taken (screenshots, saving from the
+    browser). A watermark doesn't stop that, but every copy shows where it came from, who viewed it and when.
+  - What: both view endpoints (`GET /artifacts/:id/files/:fileId/view` and
+    `GET /submissions/:id/files/:fileId/view`) stamp a copy of the PDF before sending it. Each page gets a diagonal,
+    grey, semi-transparent text with three lines: "DIKE UGM · Repository Artefak TA", the viewer's email, and the
+    date and time in WIB (e.g. "26 Nov 2026 19:04 WIB"). Same watermark for every role. The content was chosen
+    together with Devina's design.
+  - Made with `pdf-lib` 1.17.1 (pinned). The file in MinIO is never changed, so its stored SHA-256 checksum stays
+    valid. `/download` (owner and admin only) still sends the original file. Encryption in MinIO is unchanged.
+  - A stored PDF that can't be opened is never sent without a watermark: `/view` answers
+    `422 INVALID_PDF` ("This PDF can't be shown. Ask the student to upload it again.").
+  - Replaced: `/view` sent the stored PDF as it is.
+
+- **A thesis PDF that can't be opened is refused at submit and at replace.**
+  - Why: a `DOCUMENT` was only checked by its `.pdf` extension, so a fake, broken or password-protected PDF could
+    be submitted and then fail when someone viewed it (it can't be watermarked).
+  - At submit, and when a new PDF replaces the old one, the backend opens the PDF with `pdf-lib`. If it can't (not
+    a real PDF, damaged, password-protected, or no pages), the file is deleted from MinIO and the database, the
+    same way as an oversized file, and the answer is `400 INVALID_PDF`.
+  - 199 backend tests pass. The Postman collection passes against the Docker backend (39 requests, 70 checks); its
+    two uploads now send a small real PDF, and the admin's PDF view checks that the PDF it gets isn't the stored
+    file.
+
 ## 2026-11-22
 
 - **The thesis PDF is limited to 30 MB; other files keep 100 MB** (the lecturer assistant's feedback).

@@ -80,7 +80,7 @@ router.get("/:id/files/:fileId/view", async (req, res) => {
   if (file.kind !== "DOCUMENT") {
     throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed.");
   }
-  await storage.streamFile(res, file, { inline: true });
+  await storage.viewPdf(res, file, req.user);
 });
 
 module.exports = router;

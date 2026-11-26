@@ -54,6 +54,10 @@
       "value": ""
     },
     {
+      "key": "pdfSize",
+      "value": ""
+    },
+    {
       "key": "datasetFileId",
       "value": ""
     },
@@ -647,7 +651,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "%PDF-1.4 postman test"
+              "raw": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 238 >>\nstream\nBT /F1 20 Tf 72 720 Td (Artefak TA demo file) Tj ET\nBT /F1 12 Tf 72 692 Td () Tj ET\nBT /F1 12 Tf 72 664 Td (This is a sample thesis document for the demo.) Tj ET\nBT /F1 12 Tf 72 636 Td (It stands in for a real final project report.) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n600\n%%EOF\n"
             },
             "url": "{{uploadUrl}}",
             "description": "Goes straight to MinIO with the presigned link, as the browser will. No token."
@@ -663,7 +667,8 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"now in review\", () => pm.expect(body.status).to.eql(\"SUBMITTED\"));"
+                  "pm.test(\"now in review\", () => pm.expect(body.status).to.eql(\"SUBMITTED\"));",
+                  "pm.collectionVariables.set(\"pdfSize\", body.files.find((file) => file.kind === \"DOCUMENT\").sizeBytes);"
                 ]
               }
             }
@@ -789,7 +794,8 @@
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
                   "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
-                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));",
+                  "pm.test(\"watermarked: not the stored file\", () => pm.expect(Number(pm.response.headers.get(\"Content-Length\"))).to.not.eql(Number(pm.collectionVariables.get(\"pdfSize\"))));"
                 ]
               }
             }
@@ -956,7 +962,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "%PDF-1.4 postman revised"
+              "raw": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 238 >>\nstream\nBT /F1 20 Tf 72 720 Td (Artefak TA demo file) Tj ET\nBT /F1 12 Tf 72 692 Td () Tj ET\nBT /F1 12 Tf 72 664 Td (This is a sample thesis document for the demo.) Tj ET\nBT /F1 12 Tf 72 636 Td (It stands in for a real final project report.) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n600\n%%EOF\n"
             },
             "url": "{{uploadUrl}}",
             "description": "Goes straight to MinIO with the presigned link, as the browser will. No token."
