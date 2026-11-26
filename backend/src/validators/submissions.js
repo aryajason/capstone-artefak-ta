@@ -176,6 +176,14 @@ function fileTooLarge(kind) {
   return new AppError(413, "FILE_TOO_LARGE", message);
 }
 
+function invalidPdf() {
+  return new AppError(
+    400,
+    "INVALID_PDF",
+    "The thesis PDF can't be opened. It may be damaged or password-protected. Upload it again.",
+  );
+}
+
 module.exports = {
   STATUSES,
   readPage,
@@ -190,4 +198,5 @@ module.exports = {
   validateChangeNote,
   maxBytes,
   fileTooLarge,
+  invalidPdf,
 };

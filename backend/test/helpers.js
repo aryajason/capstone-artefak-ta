@@ -1,7 +1,10 @@
+const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const { execFileSync } = require("node:child_process");
 const { mock } = require("node:test");
 const bcrypt = require("bcryptjs");
+const { PDFDocument } = require("pdf-lib");
 
 const backendDir = path.join(__dirname, "..");
 require("dotenv").config({ path: path.join(backendDir, ".env"), quiet: true });
@@ -88,7 +91,39 @@ async function createUser({ verified = true, ...fields } = {}) {
   });
 }
 
+// PDF sungguhan (1 halaman) dari demo seed, sebagai PDF skripsi standar di test.
+const TEST_PDF = fs.readFileSync(path.join(backendDir, "prisma/demo-files/sample-thesis.pdf"));
+
+// PDF sungguhan dengan sejumlah halaman kosong.
+async function makePdf(pageCount = 1) {
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < pageCount; i += 1) pdf.addPage();
+  return Buffer.from(await pdf.save());
+}
+
+// Semua teks yang digambar pdf-lib di PDF. pdf-lib menyimpan teks sebagai string hex (<4449...> Tj) di dalam
+// content stream yang dikompres, jadi setiap stream dibuka dulu.
+function pdfText(bytes) {
+  const raw = bytes.toString("latin1");
+  const texts = [];
+  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)) {
+    let content;
+    try {
+      content = zlib.inflateSync(Buffer.from(match[1], "latin1")).toString("latin1");
+    } catch {
+      content = match[1];
+    }
+    for (const hex of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+      texts.push(Buffer.from(hex[1], "hex").toString("latin1"));
+    }
+  }
+  return texts.join("\n");
+}
+
 module.exports = {
+  TEST_PDF,
+  makePdf,
+  pdfText,
   prisma,
   resetDb,
   createUser,

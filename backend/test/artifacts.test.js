@@ -2,14 +2,16 @@ const crypto = require("node:crypto");
 const { test, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { PutObjectCommand } = require("@aws-sdk/client-s3");
+const { PDFDocument } = require("pdf-lib");
 const request = require("supertest");
-const { prisma, resetDb, createUser } = require("./helpers");
+const { prisma, resetDb, createUser, TEST_PDF, makePdf, pdfText } = require("./helpers");
 const app = require("../src/app");
 const storage = require("../src/services/storage");
 const { signToken } = require("../src/services/token");
 const { generateConfirmationCode } = require("../src/services/confirmation-code");
 
-const CONTENT = "hello world";
+const CONTENT = TEST_PDF;
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 // Membaca jawaban juga sebagai byte mentah, supaya PDF yang di-stream bisa dibandingkan.
 const get = (user, path) => {
@@ -57,10 +59,8 @@ async function createArtifact(student, { verifiedAt = new Date(), status = "VERI
   });
 }
 // Menaruh file di MinIO sungguhan, supaya bisa di-stream.
-const storeFile = (file) =>
-  storage.client.send(
-    new PutObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: file.storageKey, Body: CONTENT }),
-  );
+const storeFile = (file, body = CONTENT) =>
+  storage.client.send(new PutObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: file.storageKey, Body: body }));
 const addDataset = (artifact) =>
   prisma.artifactFile.create({
     data: {
@@ -176,17 +176,43 @@ test("the detail follows the same rules, and hidden artifacts are 404", async ()
   }
 });
 
-test("a logged-in user views the thesis PDF inline, with no link to MinIO", async () => {
+test("a logged-in user views the thesis PDF inline, watermarked, with no link to MinIO", async () => {
   const artifact = await createArtifact(await createUser(), { accessPolicy: "INTERNAL" });
-  await storeFile(artifact.files[0]);
+  const original = await makePdf(3);
+  await storeFile(artifact.files[0], original);
+  const faculty = await staff("FACULTY_ADMIN");
 
-  const res = await get(await staff("FACULTY_ADMIN"), viewPath(artifact));
+  const res = await get(faculty, viewPath(artifact));
 
   assert.equal(res.status, 200);
   assert.equal(res.headers["content-type"], "application/pdf");
   assert.match(res.headers["content-disposition"], /^inline.*thesis\.pdf/);
   assert.equal(res.headers["cache-control"], "no-store");
-  assert.equal(res.body.toString(), CONTENT);
+  assert.equal(Number(res.headers["content-length"]), res.body.length);
+
+  // Halamannya sama, dan setiap halaman mendapat watermark.
+  assert.notDeepEqual(res.body, original);
+  assert.equal((await PDFDocument.load(res.body)).getPageCount(), 3);
+  const text = pdfText(res.body);
+  assert.equal(text.split("DIKE UGM · Repository Artefak TA").length - 1, 3);
+  assert.equal(text.split(faculty.email).length - 1, 3);
+  assert.match(text, /\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2} WIB/);
+
+  // File di MinIO tidak diubah.
+  assert.equal(await storage.getFileChecksum(artifact.files[0].storageKey), sha256(original));
+});
+
+test("a stored PDF that can't be opened gets 422 INVALID_PDF, never the file without a watermark", async () => {
+  const owner = await createUser();
+  const artifact = await createArtifact(owner);
+  await storeFile(artifact.files[0], "hello world");
+
+  for (const path of [viewPath(artifact), `/submissions/${artifact.id}/files/${artifact.files[0].id}/view`]) {
+    const res = await get(owner, path);
+    assert.equal(res.status, 422);
+    assert.equal(res.body.error.code, "INVALID_PDF");
+    assert.equal(res.body.error.message, "This PDF can't be shown. Ask the student to upload it again.");
+  }
 });
 
 test("viewing follows the access policy, and other users can't open datasets", async () => {
@@ -223,7 +249,7 @@ test("the owner and an admin view and download a submission's files in any state
   assert.equal(view.status, 200);
   assert.equal(view.headers["content-type"], "application/pdf");
   assert.match(view.headers["content-disposition"], /^inline/);
-  assert.equal(view.body.toString(), CONTENT);
+  assert.ok(pdfText(view.body).includes(admin.email));
   assert.equal((await get(owner, `${base}/${dataset.id}/view`)).status, 403);
 
   for (const user of [owner, admin]) {
@@ -231,7 +257,7 @@ test("the owner and an admin view and download a submission's files in any state
     assert.equal(download.status, 200);
     assert.match(download.headers["content-disposition"], /^attachment.*data\.csv/);
     assert.equal(download.headers["cache-control"], "no-store");
-    assert.equal(download.body.toString(), CONTENT);
+    assert.deepEqual(download.body, CONTENT); // download: file aslinya, tanpa watermark
   }
 
   for (const path of [`${base}/${dataset.id}/download`, `${base}/${draft.files[0].id}/view`]) {

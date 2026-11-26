@@ -12,6 +12,7 @@ const {
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { AppError } = require("../lib/errors");
+const { stampPdf } = require("./pdf");
 
 const UPLOAD_LINK_SECONDS = 600; // 10 menit
 
@@ -88,26 +89,50 @@ async function getFileChecksum(key) {
   return hash.digest("hex");
 }
 
-// Mengirim file dari MinIO lewat backend ke browser, sedikit demi sedikit, supaya link ke MinIO tidak pernah
-// diberikan. "inline" menampilkan PDF di halaman; "attachment" menyimpan file dengan namanya.
-// no-store: browser tidak menyimpan salinannya.
-async function streamFile(res, file, { inline }) {
-  let object;
+async function getObject(key) {
   try {
-    object = await client.send(new GetObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: file.storageKey }));
+    return await client.send(new GetObjectCommand({ Bucket: process.env.MINIO_BUCKET, Key: key }));
   } catch (err) {
     // File milik draft yang upload-nya tidak pernah selesai.
     if (isNotFound(err)) throw new AppError(404, "NOT_FOUND", "This file hasn't been uploaded yet.");
     throw err;
   }
-  const disposition = inline ? "inline" : "attachment";
+}
+
+// Seluruh isi file di memori. Hanya untuk PDF skripsi (paling besar 30 MB), yang harus dibuka oleh pdf-lib.
+async function readFile(key) {
+  const object = await getObject(key);
+  return Buffer.from(await object.Body.transformToByteArray());
+}
+
+// Mengirim file dari MinIO lewat backend ke browser untuk disimpan, sedikit demi sedikit, supaya link ke MinIO
+// tidak pernah diberikan. no-store: browser tidak menyimpan salinannya.
+async function streamFile(res, file) {
+  const object = await getObject(file.storageKey);
   res.set({
-    "Content-Type": inline ? "application/pdf" : file.mimeType || "application/octet-stream",
+    "Content-Type": file.mimeType || "application/octet-stream",
     "Content-Length": object.ContentLength,
-    "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     "Cache-Control": "no-store",
   });
   await pipeline(object.Body, res);
+}
+
+// Menampilkan PDF skripsi di halaman ("inline"), selalu dengan watermark berisi email yang melihat dan waktunya.
+// Yang dikirim adalah salinan; file di MinIO tidak diubah, jadi checksum-nya tetap cocok.
+// PDF yang tidak bisa dibuka tidak pernah dikirim tanpa watermark.
+async function viewPdf(res, file, viewer) {
+  const stamped = await stampPdf(await readFile(file.storageKey), viewer.email, new Date());
+  if (!stamped) {
+    throw new AppError(422, "INVALID_PDF", "This PDF can't be shown. Ask the student to upload it again.");
+  }
+  res.set({
+    "Content-Type": "application/pdf",
+    "Content-Length": stamped.length,
+    "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    "Cache-Control": "no-store",
+  });
+  res.end(stamped);
 }
 
 function deleteFile(key) {
@@ -121,6 +146,8 @@ module.exports = {
   createUploadUrl,
   getFileSize,
   getFileChecksum,
+  readFile,
   streamFile,
+  viewPdf,
   deleteFile,
 };
