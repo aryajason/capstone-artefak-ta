@@ -141,7 +141,7 @@ export default function UploadArtifact() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="p-8 space-y-6 max-w-7xl">
+    <form onSubmit={handleSubmit} className="p-8 space-y-6 max-w-8xl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Upload Artifact</h1>
         <p className="text-xs text-gray-500 mt-2">

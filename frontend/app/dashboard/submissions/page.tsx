@@ -27,7 +27,7 @@ export default function SubmissionsPage() {
   }, [searchQuery, statusFilter]);
 
   return (
-    <div className="p-8 space-y-6 max-w-6xl">
+    <div className="p-8 space-y-6 max-w-8xl">
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">My Submissions</h1>

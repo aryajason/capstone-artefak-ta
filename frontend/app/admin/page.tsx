@@ -35,7 +35,7 @@ export default function AdminDashboard() {
     : 0;
 
   return (
-    <div className="p-8 space-y-6 max-w-7xl">
+    <div className="p-8 space-y-6 max-w-8xl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
         <p className="text-xs text-gray-500 mt-1">

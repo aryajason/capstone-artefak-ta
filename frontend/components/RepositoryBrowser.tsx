@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, ArrowRight, Globe, Lock } from 'lucide-react';
+import { Search, ArrowRight, Globe, Lock, Shield } from 'lucide-react';
 import Link from 'next/link';
 import { fetchPublicArtifacts, PublicArtifactSummary } from '../lib/repository';
 
@@ -11,20 +11,23 @@ export function RepositoryBrowser({ basePath }: { basePath: string }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
+      setErrorMsg('');
       fetchPublicArtifacts({
         q: searchQuery.trim() || undefined,
         year: yearFilter || undefined,
         pageSize: 30,
       })
         .then((res) => {
-          setArtifacts(res.items);
-          setTotal(res.total);
+          setArtifacts(res.items ?? []);
+          setTotal(res.total ?? 0);
         })
-        .catch(() => {
+        .catch((err) => {
+          setErrorMsg(err?.message || 'Failed to load verified artifacts.');
           setArtifacts([]);
           setTotal(0);
         })
@@ -77,6 +80,8 @@ export function RepositoryBrowser({ basePath }: { basePath: string }) {
 
         {loading ? (
           <div className="p-6 text-xs text-gray-400">Loading verified artifacts...</div>
+        ) : errorMsg ? (
+          <div className="p-6 text-xs text-red-600">{errorMsg}</div>
         ) : artifacts.length === 0 ? (
           <div className="p-6 text-xs text-gray-400">No verified artifacts found matching your search.</div>
         ) : (
@@ -92,7 +97,7 @@ export function RepositoryBrowser({ basePath }: { basePath: string }) {
                   <p className="text-[11px] text-gray-500">
                     {artifact.student.name} • {artifact.student.programme} • {artifact.year} • Advisor: {artifact.advisor}
                   </p>
-                  {artifact.keywords.length > 0 && (
+                  {artifact.keywords && artifact.keywords.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {artifact.keywords.map((kw, i) => (
                         <span
@@ -110,12 +115,17 @@ export function RepositoryBrowser({ basePath }: { basePath: string }) {
                   {artifact.accessPolicy === 'PUBLIC' ? (
                     <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px]">
                       <Globe size={12} />
-                      <span>Open Access</span>
+                      <span>Campus Wide</span>
                     </span>
-                  ) : (
+                  ) : artifact.accessPolicy === 'INTERNAL' ? (
                     <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px]">
                       <Lock size={12} />
                       <span>UGM Internal</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 border border-gray-200 text-[11px]">
+                      <Shield size={12} />
+                      <span>Private</span>
                     </span>
                   )}
                   <ArrowRight size={14} className="text-gray-400" />

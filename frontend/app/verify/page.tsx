@@ -1,8 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { XCircle, CheckCircle2, ShieldAlert, LogOut, Ban } from 'lucide-react';
+import {
+  XCircle,
+  CheckCircle2,
+  ShieldAlert,
+  LogOut,
+  Ban,
+  ChevronDown,
+} from 'lucide-react';
 import { useAuth, getHomeRouteByRole } from '../../lib/auth';
 import {
   revokeConfirmationCode,
@@ -15,6 +22,9 @@ import { ApiError } from '../../lib/api';
 export default function VerifyArtifactPage() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
@@ -36,6 +46,16 @@ export default function VerifyArtifactPage() {
     }
   }, [user, loading, router]);
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   if (loading || !user || (user.role !== 'FACULTY_ADMIN' && user.role !== 'ADMIN')) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] text-xs text-gray-500">
@@ -43,6 +63,13 @@ export default function VerifyArtifactPage() {
       </div>
     );
   }
+
+  const initials = (user.name || user.email)
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
 
   const handleVerify = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -93,27 +120,64 @@ export default function VerifyArtifactPage() {
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-gray-800 font-sans flex flex-col">
       {/* Header */}
-      <header className="flex justify-between items-center px-6 md:px-8 py-4 bg-white border-b border-gray-100">
+      <header className="flex justify-between items-center px-6 md:px-8 py-3.5 bg-white border-b border-gray-100">
         <div className="flex items-center space-x-3">
-          <div className="bg-[#0D1117] text-white font-bold px-2 py-1 rounded text-xs">
-            UGM
+          <div className="bg-[#063970] text-white font-extrabold px-2.5 py-1.5 rounded-lg text-xs">
+            DIKE
           </div>
           <div>
-            <h2 className="font-semibold text-xs leading-tight">Universitas Gadjah Mada</h2>
+            <h2 className="font-semibold text-xs leading-tight text-gray-900">
+              Universitas Gadjah Mada
+            </h2>
             <p className="text-[10px] text-gray-400">Faculty Verification Portal</p>
           </div>
         </div>
-        <div className="flex items-center space-x-4">
-          <span className="text-xs text-gray-600 hidden sm:inline">
-            {user.name || user.email} ({user.role})
-          </span>
+
+        {/* Dropdown Akun Faculty Admin */}
+        <div className="relative text-xs" ref={menuRef}>
           <button
-            onClick={logout}
-            className="flex items-center space-x-1.5 text-xs text-rose-600 hover:text-rose-700 font-medium"
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            className="flex items-center space-x-2.5 px-2.5 py-1.5 rounded-lg hover:bg-gray-50 transition"
           >
-            <LogOut size={14} />
-            <span>Logout</span>
+            <span className="hidden sm:inline text-gray-700 font-medium">
+              {user.name || user.email}
+            </span>
+            <div className="w-7 h-7 rounded-full bg-[#063970]/10 text-[#063970] flex items-center justify-center font-bold text-xs shrink-0">
+              {initials}
+            </div>
+            <ChevronDown
+              size={14}
+              className={`text-gray-400 transition-transform duration-200 ${
+                menuOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl border border-gray-100 shadow-lg py-1.5 z-50">
+              <div className="px-4 py-2.5 border-b border-gray-100">
+                <div className="font-semibold text-xs text-gray-900 truncate">
+                  {user.name || 'Faculty Admin'}
+                </div>
+                <div className="text-[11px] text-gray-400 truncate mt-0.5">
+                  {user.email}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  logout();
+                }}
+                className="w-full flex items-center space-x-2.5 px-4 py-2.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition text-left"
+              >
+                <LogOut size={14} />
+                <span>Logout</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -148,7 +212,7 @@ export default function VerifyArtifactPage() {
               <button
                 type="submit"
                 disabled={status === 'loading'}
-                className="bg-[#273E54] text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-[#1A2D40] disabled:opacity-50 transition"
+                className="bg-[#063970] text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-[#052d59] disabled:opacity-50 transition"
               >
                 {status === 'loading' ? 'Checking...' : 'Verify Code'}
               </button>
@@ -295,7 +359,7 @@ export default function VerifyArtifactPage() {
                             <button
                               type="button"
                               onClick={() => setShowRevokeForm(false)}
-                              className="px-3 py-1.5 border border-gray-200 rounded text-xs text-gray-600"
+                              className="px-3 py-1.5 border border-gray-200 rounded text-xs text-gray-600 hover:bg-gray-50"
                             >
                               Cancel
                             </button>

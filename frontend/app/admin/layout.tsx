@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LayoutGrid,
   FileText,
   Clock,
-  Database,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  ChevronDown,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -22,7 +22,10 @@ export default function AdminLayout({
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+
   const [collapsed, setCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading) {
@@ -33,6 +36,16 @@ export default function AdminLayout({
       }
     }
   }, [user, loading, router, pathname]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   if (loading || !user || user.role !== 'ADMIN') {
     return (
@@ -63,12 +76,6 @@ export default function AdminLayout({
       icon: Clock,
       active: pathname.startsWith('/admin/audit-logs'),
     },
-    {
-      href: '/repository',
-      label: 'Public Repository',
-      icon: Database,
-      active: false,
-    },
   ];
 
   return (
@@ -77,33 +84,65 @@ export default function AdminLayout({
       <aside
         className={`${
           collapsed ? 'w-20 px-3' : 'w-64 px-5'
-        } bg-[#063970] text-white relative overflow-hidden flex flex-col justify-between py-6 shrink-0 transition-all duration-300`}
+        } bg-[#063A7B] text-white relative overflow-hidden flex flex-col justify-between py-7 shrink-0 transition-all duration-300 select-none`}
       >
+        {/* === GRID ORNAMEN POJOK KANAN BAWAH (sesuai Sidebar.svg) === */}
         {!collapsed && (
-          <img
-            src="/sidebar-pattern.png"
-            alt=""
+          <div
+            className="pointer-events-none select-none absolute bottom-0 right-0 grid grid-cols-3 w-[174px] z-0"
             aria-hidden="true"
-            className="pointer-events-none select-none absolute bottom-0 left-0 w-full h-auto object-contain opacity-95"
-          />
+          >
+            {/* Baris 1: Kosong, Kosong, Quarter */}
+            <div className="aspect-square" />
+            <div className="aspect-square" />
+            <div className="aspect-square">
+              <img src="/Tile/quarter.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+
+            {/* Baris 2: Kosong, Sparkle Tile, Flower */}
+            <div className="aspect-square" />
+            <div className="aspect-square">
+              <img src="/Tile/sparkleTile.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+            <div className="aspect-square">
+              <img src="/Tile/flower.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+
+            {/* Baris 3: Arches, Checker, Capsules */}
+            <div className="aspect-square">
+              <img src="/Tile/arches.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+            <div className="aspect-square">
+              <img src="/Tile/checker.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+            <div className="aspect-square">
+              <img src="/Tile/capsules.svg" alt="" className="w-full h-full object-cover block" />
+            </div>
+          </div>
         )}
 
+        {/* Bagian Atas: Logo + Navigasi + Info Admin */}
         <div className="relative z-10">
-          {/* Header Brand DIKE UGM */}
+          {/* Header Brand */}
           <div
-            className={`flex items-center mb-8 ${
-              collapsed ? 'justify-center' : 'space-x-3'
+            className={`flex items-center mb-9 ${
+              collapsed ? 'justify-center' : 'space-x-3.5'
             }`}
           >
-            <div className="bg-white text-[#063970] font-extrabold w-10 h-10 rounded-xl flex items-center justify-center text-xs shrink-0 shadow-sm">
-              DIKE
+            <div className="bg-white w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 shadow-sm leading-none">
+              <span className="text-[7px] font-bold tracking-widest text-[#EAB308] -mb-0.5">
+                •••
+              </span>
+              <span className="text-[#063A7B] font-extrabold text-[13px] tracking-tighter">
+                DIKE
+              </span>
             </div>
             {!collapsed && (
               <div className="overflow-hidden">
-                <h2 className="font-semibold text-xs leading-tight text-white">
+                <h2 className="font-bold text-[15px] leading-[1.2] text-white tracking-tight">
                   Universitas Gadjah Mada
                 </h2>
-                <p className="text-[10px] text-blue-200/80 leading-tight mt-0.5">
+                <p className="text-[11px] text-blue-100/75 leading-[1.3] mt-0.5">
                   Computer Science & Electronics
                 </p>
               </div>
@@ -111,12 +150,12 @@ export default function AdminLayout({
           </div>
 
           {!collapsed && (
-            <div className="text-[10px] font-semibold text-blue-200/70 tracking-wider uppercase mb-3 px-2">
+            <div className="text-[11px] font-medium text-blue-200/70 tracking-wider uppercase mb-3 px-1">
               Admin Workspace
             </div>
           )}
 
-          {/* Menu Admin */}
+          {/* Navigasi Sidebar */}
           <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -126,24 +165,24 @@ export default function AdminLayout({
                   href={item.href}
                   title={item.label}
                   className={`flex items-center ${
-                    collapsed ? 'justify-center px-0 py-2.5' : 'space-x-3 px-3 py-2.5'
-                  } rounded-lg text-xs font-medium transition ${
+                    collapsed ? 'justify-center px-0 py-3' : 'space-x-3.5 px-3.5 py-2.5'
+                  } rounded-xl text-[13px] transition ${
                     item.active
-                      ? 'bg-white/15 text-white shadow-sm'
-                      : 'text-blue-100/75 hover:text-white hover:bg-white/10'
+                      ? 'bg-[#174A8B] text-white font-semibold shadow-xs'
+                      : 'text-blue-100/75 font-normal hover:text-white hover:bg-white/10'
                   }`}
                 >
-                  <Icon size={18} className="shrink-0" />
+                  <Icon size={18} strokeWidth={item.active ? 2 : 1.75} className="shrink-0" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </Link>
               );
             })}
           </nav>
 
-          {/* Info Admin */}
+          {/* Info Admin di Sidebar (tanpa border-t sesuai referensi Sidebar.svg) */}
           <div
-            className={`mt-8 pt-5 border-t border-white/15 ${
-              collapsed ? 'flex flex-col items-center' : 'px-2'
+            className={`mt-10 ${
+              collapsed ? 'flex flex-col items-center' : 'px-1'
             }`}
           >
             {collapsed ? (
@@ -155,29 +194,15 @@ export default function AdminLayout({
               </div>
             ) : (
               <div>
-                <div className="font-semibold text-xs text-white truncate">
+                <div className="font-semibold text-[13px] text-white truncate">
                   {user.name || user.email}
                 </div>
-                <div className="text-[10px] text-blue-200/80 mt-0.5 truncate">
+                <div className="text-[11px] text-blue-100/70 mt-0.5 leading-snug">
                   Repository Administrator
                 </div>
               </div>
             )}
           </div>
-        </div>
-
-        {/* Tombol Logout */}
-        <div className="relative z-10 pt-4">
-          <button
-            onClick={logout}
-            title="Logout"
-            className={`w-full flex items-center ${
-              collapsed ? 'justify-center px-0 py-2.5' : 'space-x-2.5 px-3 py-2'
-            } rounded-lg text-xs font-medium bg-[#063970]/85 backdrop-blur-xs text-rose-200 hover:text-white hover:bg-rose-600/80 transition`}
-          >
-            <LogOut size={16} className="shrink-0" />
-            {!collapsed && <span>Logout</span>}
-          </button>
         </div>
       </aside>
 
@@ -196,13 +221,51 @@ export default function AdminLayout({
             <span className="truncate">DCSE Thesis Artifact Repository / Admin</span>
           </div>
 
-          <div className="flex items-center space-x-3">
-            <span className="hidden sm:inline text-gray-700 font-medium">
-              {user.name || user.email}
-            </span>
-            <div className="w-7 h-7 rounded-full bg-[#063970]/10 text-[#063970] flex items-center justify-center font-bold text-xs shrink-0">
-              {initials}
-            </div>
+          {/* Dropdown Akun Admin */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="flex items-center space-x-2.5 px-2.5 py-1.5 rounded-lg hover:bg-gray-50 transition"
+            >
+              <span className="hidden sm:inline text-gray-700 font-medium">
+                {user.name || user.email}
+              </span>
+              <div className="w-7 h-7 rounded-full bg-[#063A7B]/10 text-[#063A7B] flex items-center justify-center font-bold text-xs shrink-0">
+                {initials}
+              </div>
+              <ChevronDown
+                size={14}
+                className={`text-gray-400 transition-transform duration-200 ${
+                  menuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl border border-gray-100 shadow-lg py-1.5 z-50">
+                <div className="px-4 py-2.5 border-b border-gray-100">
+                  <div className="font-semibold text-xs text-gray-900 truncate">
+                    {user.name || 'Administrator'}
+                  </div>
+                  <div className="text-[11px] text-gray-400 truncate mt-0.5">
+                    {user.email}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    logout();
+                  }}
+                  className="w-full flex items-center space-x-2.5 px-4 py-2.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition text-left"
+                >
+                  <LogOut size={14} />
+                  <span>Logout</span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 

@@ -36,7 +36,7 @@ export default function AdminSubmissionsPage() {
   }, [searchQuery, statusFilter]);
 
   return (
-    <div className="p-8 space-y-6 max-w-6xl">
+    <div className="p-8 space-y-6 max-w-8xl">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Submissions Queue</h1>
         <p className="text-xs text-gray-500 mt-1">

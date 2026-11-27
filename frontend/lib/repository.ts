@@ -39,7 +39,7 @@ export interface PublicArtifactSummary {
   keywords: string[];
   year: number;
   advisor: string;
-  accessPolicy: 'PUBLIC' | 'INTERNAL';
+  accessPolicy: AccessPolicy;
   student: {
     name: string;
     programme: string;
@@ -51,7 +51,8 @@ export interface PublicArtifactSummary {
     sizeBytes: number;
     checksum: string | null;
   }>;
-  verifiedAt: string;
+  verifiedAt?: string;
+  createdAt?: string;
 }
 
 export interface PublicArtifactDetail extends PublicArtifactSummary {
@@ -88,15 +89,15 @@ export async function fetchPublicArtifacts(params?: {
     total: number;
     page: number;
     pageSize: number;
-  }>(`/repository/artifacts${qs ? `?${qs}` : ''}`);
+  }>(`/artifacts${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchPublicArtifactDetail(id: string) {
-  return apiFetch<PublicArtifactDetail>(`/repository/artifacts/${id}`);
+  return apiFetch<PublicArtifactDetail>(`/artifacts/${id}`);
 }
 
 export async function downloadPublicArtifactFile(artifactId: string, fileId: string) {
   return apiFetch<{ url: string; fileName: string; expiresAt: string }>(
-    `/repository/artifacts/${artifactId}/files/${fileId}/download`
+    `/artifacts/${artifactId}/files/${fileId}/download`
   );
 }
