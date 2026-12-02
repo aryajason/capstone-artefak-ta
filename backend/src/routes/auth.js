@@ -24,7 +24,7 @@ router.post("/login", async (req, res) => {
     ? await passwordService.verifyPassword(password, user.passwordHash)
     : await passwordService.verifyAgainstNothing(password);
 
-  // Semua kegagalan dijawab sama, supaya tidak ada yang bisa mengetahui email mana yang punya akun.
+  // Semua kegagalan dijawab sama, supaya tidak ada yang bisa tahu email mana yang punya akun.
   if (!passwordIsRight || !user.emailVerifiedAt) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Wrong email or password.");
   }

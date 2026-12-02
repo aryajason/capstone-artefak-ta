@@ -322,7 +322,7 @@ test("during a revision the new PDF replaces the old one, and the swap is logged
     new: { fileName: "thesis-v2.pdf", checksum: newChecksum },
   });
 
-  // Mengganti file itu opsional; yang dibutuhkan resubmit adalah change note.
+  // Mengganti file itu opsional. Yang dibutuhkan resubmit adalah change note.
   const resubmit = await submit(student, submission.id, { changeNote: "Uploaded the full PDF." });
   assert.equal(resubmit.status, 200);
 });

@@ -82,7 +82,7 @@ test("the queue filters by status, and searches the title, the student's name an
 test("the queue is sorted by the first submit time: newest by default, or oldest first", async () => {
   const admin = await createAdmin();
   const student = await createUser();
-  // "First" dikirim lebih dulu tetapi baru saja diubah; urutannya tetap menurut submittedAt, bukan updatedAt.
+  // "First" dikirim lebih dulu tapi baru saja diubah. Urutannya tetap menurut submittedAt, bukan updatedAt.
   const first = await createSubmission(student, { title: "First", submittedAt: new Date("2026-10-01T00:00:00Z") });
   await createSubmission(student, { title: "Second", submittedAt: new Date("2026-10-02T00:00:00Z") });
   await createSubmission(student, { title: "Third", submittedAt: new Date("2026-10-03T00:00:00Z") });

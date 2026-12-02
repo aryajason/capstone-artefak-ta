@@ -18,7 +18,7 @@ const router = express.Router();
 
 router.use(requireAuth, requireRole("FACULTY_ADMIN"));
 
-// code sudah dinormalisasi; null berarti formatnya tidak mungkin sebuah kode.
+// Format code sudah dirapikan. null artinya formatnya tidak mungkin sebuah kode.
 async function loadCode(code) {
   const found = code
     ? await prisma.confirmationCode.findUnique({ where: { code }, include: INCLUDE_SUBMISSION })

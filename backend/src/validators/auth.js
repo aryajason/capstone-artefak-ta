@@ -4,7 +4,7 @@ const { AppError } = require("../lib/errors");
 // "a,b@mail.ugm.ac.id" akan mengirim kode ke mailbox yang berbeda dari yang disimpan.
 const EMAIL_FORMAT = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const STUDENT_EMAIL_FORMAT = /^[a-z0-9._%+-]+@mail\.ugm\.ac\.id$/;
-const MAX_EMAIL_LENGTH = 254; // alamat terpanjang yang diizinkan email; index database juga butuh batas
+const MAX_EMAIL_LENGTH = 254; // alamat email terpanjang yang boleh. Index database juga butuh batas
 const CODE_FORMAT = /^\d{6}$/;
 const MIN_PASSWORD_BYTES = 8;
 const MAX_PASSWORD_BYTES = 72; // bcrypt mengabaikan semua byte setelah byte ke-72
@@ -60,7 +60,7 @@ function validateEmail(body) {
 }
 
 // Email, kode 6 digit, dan password. verify-email mengirim password sebagai "password",
-// reset sebagai "newPassword"; keduanya dikembalikan sebagai password.
+// reset sebagai "newPassword". Keduanya dikembalikan sebagai password.
 function validateVerification(body, passwordField = "password") {
   const email = normalizeEmail(body?.email);
   const code = body?.code;

@@ -16,7 +16,7 @@ router.use(requireAuth, requireRole("ADMIN"));
 
 router.get("/stats", async (req, res) => {
   const groups = await prisma.submission.groupBy({ by: ["status"], _count: { _all: true } });
-  // Status yang tidak punya submission tidak dikembalikan database, jadi nilainya dimulai dari 0.
+  // Database tidak mengembalikan status yang tidak punya submission. Jadi semua status mulai dari 0.
   const byStatus = Object.fromEntries(STATUSES.map((status) => [status, 0]));
   for (const group of groups) byStatus[group.status] = group._count._all;
   const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
@@ -38,7 +38,7 @@ router.get("/submissions", async (req, res) => {
     prisma.submission.findMany({
       where,
       include: { student: true, _count: { select: { files: true } } },
-      // Urut menurut waktu submit pertama, supaya admin bisa melihat mana yang dikirim lebih dulu.
+      // Urutkan menurut waktu submit pertama, supaya admin bisa melihat mana yang dikirim lebih dulu.
       orderBy: { submittedAt: sort === "oldest" ? "asc" : "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,

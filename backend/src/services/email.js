@@ -1,9 +1,9 @@
 const nodemailer = require("nodemailer");
 
-const TIMEOUT_MS = 5000; // menyerah pada mail server yang macet, supaya request tidak pernah menggantung
+const TIMEOUT_MS = 5000; // berhenti menunggu mail server yang macet, supaya request tidak menggantung selamanya
 
 // Tanpa SMTP_USER: Mailpit lokal, tanpa login. Dengan SMTP_USER: server sungguhan (misalnya Gmail dengan App
-// Password). SMTP_SECURE=true untuk port 465 (TLS sejak awal); port 587 tetap false dan naik ke TLS sendiri.
+// Password). SMTP_SECURE=true untuk port 465 (TLS dari awal). Port 587 tetap false, nanti pindah ke TLS sendiri.
 function transportOptions() {
   const user = process.env.SMTP_USER;
   return {

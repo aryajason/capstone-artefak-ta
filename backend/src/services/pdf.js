@@ -1,7 +1,7 @@
 const { PDFDocument, StandardFonts, degrees, grayscale } = require("pdf-lib");
 
 const BRAND = "DIKE UGM · Repository Artefak TA";
-// Hampir hitam dan agak transparan: jelas terlihat, tetapi teks skripsi di bawahnya tetap terbaca.
+// Hampir hitam dan agak transparan. Jelas terlihat, tapi teks skripsi di bawahnya tetap terbaca.
 const WATERMARK_COLOR = grayscale(0.1);
 const WATERMARK_OPACITY = 0.35;
 
