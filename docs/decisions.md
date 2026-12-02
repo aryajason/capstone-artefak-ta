@@ -5,6 +5,18 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 **Add an entry here whenever we make or change a decision.**
 
+## 2026-12-02
+
+- **Email can reach a real inbox through Gmail; Mailpit stays the default** (the lecturer assistant's feedback).
+  - Why: the lecturer assistant wanted the codes to arrive in a real inbox, not only in Mailpit.
+  - What: the email service reads three optional settings, `SMTP_USER`, `SMTP_PASS` and `SMTP_SECURE`. If
+    `SMTP_USER` is set, it logs in with it (Gmail: the project's account and an App Password, `smtp.gmail.com`,
+    port 465 with `SMTP_SECURE=true`, or 587 with `false`). If not, it sends to Mailpit without logging in, as
+    before. `docker-compose.yml` reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` and
+    `MAIL_FROM` from `.env`, with the Mailpit values as defaults. Setup steps are in `README.md`.
+  - The real password only ever goes in `.env`, which is never committed.
+  - Replaced: email always went to Mailpit.
+
 ## 2026-11-26
 
 - **Every viewed thesis PDF carries a DIKE UGM watermark** (the lecturer assistant's feedback).

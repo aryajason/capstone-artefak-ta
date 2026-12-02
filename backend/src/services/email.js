@@ -2,14 +2,23 @@ const nodemailer = require("nodemailer");
 
 const TIMEOUT_MS = 5000; // menyerah pada mail server yang macet, supaya request tidak pernah menggantung
 
-function createTransport() {
-  return nodemailer.createTransport({
+// Tanpa SMTP_USER: Mailpit lokal, tanpa login. Dengan SMTP_USER: server sungguhan (misalnya Gmail dengan App
+// Password). SMTP_SECURE=true untuk port 465 (TLS sejak awal); port 587 tetap false dan naik ke TLS sendiri.
+function transportOptions() {
+  const user = process.env.SMTP_USER;
+  return {
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT),
+    secure: process.env.SMTP_SECURE === "true",
+    ...(user && { auth: { user, pass: process.env.SMTP_PASS } }),
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,
     socketTimeout: TIMEOUT_MS,
-  });
+  };
+}
+
+function createTransport() {
+  return nodemailer.createTransport(transportOptions());
 }
 
 async function sendVerificationCode(to, code) {
@@ -51,4 +60,4 @@ async function sendPasswordResetCode(to, code) {
   });
 }
 
-module.exports = { sendVerificationCode, sendConfirmationCode, sendPasswordResetCode };
+module.exports = { transportOptions, sendVerificationCode, sendConfirmationCode, sendPasswordResetCode };

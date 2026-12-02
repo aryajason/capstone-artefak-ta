@@ -57,9 +57,13 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ta-artifacts
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      MAIL_FROM: Artefak TA Repository <no-reply@artefak-ta.local>
+      # Email goes to Mailpit unless .env sets a real server (Gmail: see README and .env.example).
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-Artefak TA Repository <no-reply@artefak-ta.local>}
       JWT_SECRET: ${JWT_SECRET:?Add JWT_SECRET to .env, see .env.example}
     ports:
       - "127.0.0.1:3000:3000" # API: http://localhost:3000/health
