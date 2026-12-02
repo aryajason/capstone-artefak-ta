@@ -7,6 +7,13 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 ## 2026-12-02
 
+- **The PDF watermark is darker** (the lecturer assistant's feedback).
+  - Why: the grey watermark (50% grey, 25% opacity) was too faint to notice.
+  - Now near black (`grayscale(0.1)`) at 35% opacity. Checked by rendering a full page of thesis text: the
+    watermark is clearly visible and the text underneath is still easy to read. Same text, size and angle as
+    before.
+  - Replaced: `grayscale(0.5)` at 25% opacity.
+
 - **The admin queue is sorted by when each submission was first sent** (the lecturer assistant's feedback).
   - Why: the admin needs to see which submissions were sent first, and `updatedAt` changes on every edit.
   - New column `Submission.submittedAt` (a change to the schema in `docs/plan.md`): set on the first submit and
