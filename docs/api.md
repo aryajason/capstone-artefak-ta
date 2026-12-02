@@ -1,6 +1,6 @@
 # API contract
 
-> **DRAFT, needs Davi's review.** Drafted 30 Oct 2026 from the pages checklist and schema in `docs/plan.md`.
+> **DRAFT, needs Davi's review.** Drafted 30 Oct 2026 from the pages checklist and schema in the original project plan.
 > Nothing here is final until Arya (backend) and Davi (frontend) agree. The decisions that need an answer are
 > collected in [Open questions](#open-questions) at the end. Once agreed, remove this note; from then on the
 > frontend mock API and the real backend must both match this file exactly.
@@ -1663,7 +1663,7 @@ Davi: please answer these (agree, or change the contract) before we remove the D
 6. **Seeing the code in the app.** The owner and admins see the confirmation code in `GET /submissions/:id`, not
    only in the email. OK?
 
-**Changes from the names in `docs/plan.md`**
+**Changes from the names in the original project plan**
 
 7. `POST /submissions/:id/complete` became `POST /submissions/:id/submit`, because it's also used to resubmit after
    revision.

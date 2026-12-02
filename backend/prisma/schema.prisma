@@ -1,4 +1,4 @@
-// Skema database. Acuannya: bagian "Schema" di docs/plan.md.
+// Skema database. Perubahannya dicatat di docs/decisions.md.
 // Setelah mengubah file ini, jalankan: npx prisma migrate dev --name <apa-yang-berubah>
 
 generator client {
@@ -10,7 +10,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// docs/plan.md menulis setiap enum dalam satu baris supaya hemat tempat; Prisma butuh satu nilai per baris.
 enum Role {
   STUDENT
   ADMIN

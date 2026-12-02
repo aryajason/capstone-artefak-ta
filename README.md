@@ -113,27 +113,14 @@ akun Gmail proyek dengan App Password:
 Kalau `SMTP_USER` kosong, backend kembali mengirim ke Mailpit. **Jangan pernah commit password sungguhan:** hanya
 `.env.example` yang masuk ke GitHub, `.env` tidak.
 
-### Frontend di GitHub Codespaces
-
-Frontend juga bisa dijalankan tanpa install apa pun di komputer sendiri:
-
-1. Di halaman GitHub repo, klik **Code** → **Codespaces** → **Create codespace on main**, lalu tunggu sampai
-   setup selesai (`npm ci` berjalan otomatis).
-2. Di terminal Codespace, jalankan `cd frontend` lalu `npm run dev`. Aplikasi terbuka di tab baru. Kalau tidak,
-   buka tab **Ports** dan klik ikon globe di port **5173**.
-
-Hanya frontend yang berjalan di Codespaces; untuk sekarang frontend masih memakai login palsu, jadi belum butuh
-backend. Port 5173 bersifat private; untuk menunjukkannya ke orang lain, klik kanan port-nya → **Port Visibility**
-→ **Public**. Matikan Codespace setelah selesai, karena jam gratis GitHub terbatas.
-
 ## Dokumentasi API dan Postman
 
 - **Kontrak API:** [docs/api.md](docs/api.md), berisi semua endpoint, siapa yang boleh memanggilnya, serta contoh
   request dan response.
 - **Postman collection:** [docs/postman/](docs/postman/README.md), berisi request utama dalam urutan demo, cara
   menjalankannya, akun demo dan kode untuk dicoba, serta error case yang bisa dicoba manual.
-- Rencana proyek ada di [docs/plan.md](docs/plan.md), keputusan yang dibuat setelahnya ada di
-  [docs/decisions.md](docs/decisions.md), dan progres ada di [docs/progress.md](docs/progress.md).
+- **Keputusan proyek:** [docs/decisions.md](docs/decisions.md), berisi setiap keputusan dan perubahannya, yang
+  terbaru di atas.
 
 ## Tim
 

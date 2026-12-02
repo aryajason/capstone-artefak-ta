@@ -1,11 +1,20 @@
 # Decisions
 
-The decisions we made after `docs/plan.md` was written, and the changes from it. Newest first. Each entry says what
-we decided, why, and what it replaced. Where this file and `docs/plan.md` disagree, this file is newer.
+The decisions we made after the original project plan was written, and the changes from it. Newest first. Each
+entry says what we decided, why, and what it replaced. The original plan is no longer in the repo; together with
+`docs/api.md` and the code, this file is the reference.
 
 **Add an entry here whenever we make or change a decision.**
 
 ## 2026-12-02
+
+- **Old planning files and old code removed from the repo.**
+  - Removed: `docs/plan.md`, `docs/progress.md`, `docs/design/`, `reference/` (our old code) and `.devcontainer/`
+    (with it, the GitHub Codespaces section of the README).
+  - Why: the plan and progress notes were out of date, and the old code was only kept for ideas. What still
+    matters is in this file, `docs/api.md`, `docs/postman/` and the code. The database schema is
+    `backend/prisma/schema.prisma`.
+  - They stay in the git history if we ever need them.
 
 - **The PDF watermark is darker** (the lecturer assistant's feedback).
   - Why: the grey watermark (50% grey, 25% opacity) was too faint to notice.
@@ -16,7 +25,7 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 - **The admin queue is sorted by when each submission was first sent** (the lecturer assistant's feedback).
   - Why: the admin needs to see which submissions were sent first, and `updatedAt` changes on every edit.
-  - New column `Submission.submittedAt` (a change to the schema in `docs/plan.md`): set on the first submit and
+  - New column `Submission.submittedAt` (a change to the original plan's schema): set on the first submit and
     kept on a resubmit, so a revised submission doesn't lose its place. `null` for a draft. The migration fills it
     in for existing submissions from the first `DRAFT -> SUBMITTED` audit log entry (or `createdAt` if there is
     none). The Submission and SubmissionSummary objects now include `submittedAt`.
@@ -102,7 +111,7 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
   - Resubmitting from `NEED_REVISION` needs a `changeNote` (1–1000 characters). It is saved on the submission and
     in that resubmit's `STATUS_CHANGE` audit entry, so the admin sees what changed.
   - A submission may have only one `DOCUMENT` when it's submitted; a second PDF answers `400` ("replace the old one").
-  - Schema change from `docs/plan.md`: `Submission.changeNote` (nullable), migration `add_change_note`.
+  - Schema change from the original plan: `Submission.changeNote` (nullable), migration `add_change_note`.
   - Why: the revision is about the thesis itself, and the admin should see which file changed and why.
   - Replaced: "at least one `DOCUMENT`", and resubmitting with no explanation. Metadata editing is unchanged.
 - **No anonymous visitors; files are view-only** (the lecturer assistant's review).
@@ -130,7 +139,7 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
   - Why: it reuses the registration code: the same `EmailVerification` table, expiry (15 minutes), 5 tries and
     60-second wait. That means no migration, and Davi's page works like the registration code page.
   - Replaced: the reset link with a token in the `docs/api.md` draft, and the "one more small table for reset
-    tokens" in `docs/plan.md`, which was never needed (open question 12 in `docs/api.md`).
+    tokens" in the original plan, which was never needed (open question 12 in `docs/api.md`).
 - **The seed runs on every Docker start.** The backend container runs the migration, then the seed, then the server.
   - Why: `docker compose up` alone gives a working demo, with the test users and demo data.
   - Replaced: running `npx prisma db seed` by hand. Each start resets the demo submissions (other data stays).
@@ -173,7 +182,7 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
   - Replaced: the `fake-*` ids in the frontend's `session.ts` (Davi to update).
 - **Roles swapped:** Arya owns `backend/`, Davi owns `frontend/`.
   - Why: a team decision in week 9.
-  - Replaced: the split in `docs/plan.md` (Davi backend, Arya frontend). The mock API work stopped; its plan is on
+  - Replaced: the split in the original plan (Davi backend, Arya frontend). The mock API work stopped; its plan is on
     branch `feat/mock-api` for Davi.
 
 ## 2026-10-30
@@ -189,7 +198,7 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 - **No 401 page.** A logged-out user is sent to `/login?from=<page>` and back after login.
   - Why: the redirect does the same job.
   - Replaced: the 401 page in the plan's pages checklist.
-- **All styling in one theme**, `frontend/src/index.css`, following `reference/frontend-old` until the Figma PNGs
-  exist (rule in `CLAUDE.md`).
+- **All styling in one theme**, `frontend/src/index.css`, following the look of our old frontend until the Figma
+  PNGs exist (rule in `CLAUDE.md`).
   - Why: when the design arrives, only one file changes.
   - Replaced: building pages straight from Figma PNGs, which weren't ready.
