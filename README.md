@@ -33,7 +33,8 @@ Tidak ada pengunjung anonim: selain halaman login dan registrasi, semua halaman 
 - **Frontend:** React, Vite, TypeScript, Tailwind CSS, React Router (di `frontend/`)
 - **Backend:** Node.js, Express 5, Prisma 5, PostgreSQL (di `backend/`)
 - **Penyimpanan file:** MinIO (kompatibel dengan S3), setiap file dienkripsi (SSE-S3, AES-256)
-- **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim)
+- **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim), atau ke inbox
+  sungguhan lewat Gmail kalau diatur (lihat [Email sungguhan lewat Gmail](#email-sungguhan-lewat-gmail))
 - Semuanya berjalan dengan Docker Compose
 
 ## Menjalankan dengan Docker
@@ -86,6 +87,31 @@ npm run dev
 ```
 
 Test: `cd backend && npm test` (service Docker harus sedang berjalan).
+
+### Email sungguhan lewat Gmail
+
+Secara default semua email masuk ke Mailpit (http://localhost:8025). Supaya email sampai ke inbox sungguhan, pakai
+akun Gmail proyek dengan App Password:
+
+1. Login ke akun Gmail proyek, buka https://myaccount.google.com/security, lalu nyalakan **2-Step Verification**.
+2. Buka https://myaccount.google.com/apppasswords, buat App Password (namanya bebas, misalnya "Artefak TA"), lalu
+   salin 16 hurufnya. App Password hanya muncul sekali.
+3. Isi `.env` di root (untuk Docker) atau `backend/.env` (untuk `npm run dev`). Contohnya ada di `.env.example`:
+
+   ```sh
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=465
+   SMTP_SECURE=true
+   SMTP_USER=akun-proyek@gmail.com
+   SMTP_PASS=abcdefghijklmnop
+   MAIL_FROM="Artefak TA Repository <akun-proyek@gmail.com>"
+   ```
+
+   Port 587 juga bisa, dengan `SMTP_SECURE=false`.
+4. Jalankan ulang backend (`docker compose up --build` atau `npm run dev`).
+
+Kalau `SMTP_USER` kosong, backend kembali mengirim ke Mailpit. **Jangan pernah commit password sungguhan:** hanya
+`.env.example` yang masuk ke GitHub, `.env` tidak.
 
 ### Frontend di GitHub Codespaces
 

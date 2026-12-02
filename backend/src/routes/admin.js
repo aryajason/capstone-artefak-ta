@@ -24,7 +24,7 @@ router.get("/stats", async (req, res) => {
 });
 
 router.get("/submissions", async (req, res) => {
-  const { status, q, page, pageSize } = validateQueueFilters(req.query);
+  const { status, q, sort, page, pageSize } = validateQueueFilters(req.query);
   const contains = { contains: q, mode: "insensitive" };
   const where = {
     status: status ?? { not: "DRAFT" },
@@ -38,7 +38,8 @@ router.get("/submissions", async (req, res) => {
     prisma.submission.findMany({
       where,
       include: { student: true, _count: { select: { files: true } } },
-      orderBy: { updatedAt: "desc" },
+      // Urut menurut waktu submit pertama, supaya admin bisa melihat mana yang dikirim lebih dulu.
+      orderBy: { submittedAt: sort === "oldest" ? "asc" : "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),

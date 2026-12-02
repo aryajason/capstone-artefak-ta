@@ -228,6 +228,7 @@ test("the whole flow: create, upload, submit", async () => {
 
   assert.equal(res.status, 200);
   assert.equal(res.body.status, "SUBMITTED");
+  assert.ok(res.body.submittedAt, "the first submit sets submittedAt");
   assert.equal(res.body.files[0].checksum, PDF_SHA256);
   assert.equal(res.body.files[0].sizeBytes, TEST_PDF.length); // ukuran sebenarnya, bukan yang dideklarasikan
   assert.doesNotMatch(JSON.stringify(res.body), /storageKey/);
@@ -244,7 +245,11 @@ test("the whole flow: create, upload, submit", async () => {
 test("a NEED_REVISION submission is sent again with a change note, and keeps the admin's note", async () => {
   const student = await createUser();
   const submission = await createSubmission(student, "NEED_REVISION");
-  await prisma.submission.update({ where: { id: submission.id }, data: { revisionNote: "Add the signed page." } });
+  const firstSubmit = new Date("2026-10-01T03:00:00.000Z");
+  await prisma.submission.update({
+    where: { id: submission.id },
+    data: { revisionNote: "Add the signed page.", submittedAt: firstSubmit },
+  });
   const { body } = await addFile(student, submission);
   await putFile(body.upload);
 
@@ -261,6 +266,7 @@ test("a NEED_REVISION submission is sent again with a change note, and keeps the
   assert.equal(res.body.status, "SUBMITTED");
   assert.equal(res.body.revisionNote, "Add the signed page.");
   assert.equal(res.body.changeNote, "Added the signed approval page.");
+  assert.equal(res.body.submittedAt, firstSubmit.toISOString(), "a resubmit keeps the first submit time");
   const log = await prisma.auditLog.findFirst({ where: { submissionId: submission.id, action: "STATUS_CHANGE" } });
   assert.equal(log.oldStatus, "NEED_REVISION");
   assert.deepEqual(log.details, { changeNote: "Added the signed approval page." });

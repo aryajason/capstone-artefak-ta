@@ -80,6 +80,7 @@ model Submission {
   accessPolicy AccessPolicy      @default(INTERNAL)
   revisionNote String?           // alasan admin mengembalikannya
   changeNote   String?           // apa yang diubah mahasiswa, dikirim bersama resubmit terakhir
+  submittedAt  DateTime?         // submit pertama; tetap sama saat resubmit. null = belum pernah dikirim
   studentId    String
   student      User              @relation(fields: [studentId], references: [id])
   files        ArtifactFile[]

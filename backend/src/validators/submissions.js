@@ -7,6 +7,7 @@ const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
 const ARTIFACT_SORTS = ["newest", "title"];
+const QUEUE_SORTS = ["newest", "oldest"];
 const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "FILE_REPLACED", "CODE_REVOKED", "CODE_CHECKED"];
 // Dicek berdasarkan ekstensi, karena browser melaporkan tipe file secara tidak konsisten.
 const ALLOWED_EXTENSIONS = {
@@ -114,14 +115,16 @@ function readPage(query, details) {
 // Draft tidak pernah masuk antrean.
 function validateQueueFilters(query) {
   const status = query.status || null;
+  const sort = query.sort || "newest";
   const details = {};
   if (status && !QUEUE_STATUSES.includes(status)) {
     details.status = `Status must be one of ${QUEUE_STATUSES.join(", ")}.`;
   }
+  if (!QUEUE_SORTS.includes(sort)) details.sort = `Sort must be ${QUEUE_SORTS.join(" or ")}.`;
   const { page, pageSize } = readPage(query, details);
   failIfAny(details);
 
-  return { status, q: text(query.q), page, pageSize };
+  return { status, q: text(query.q), sort, page, pageSize };
 }
 
 // submissionId yang tidak dikenal hanya tidak menemukan apa-apa.

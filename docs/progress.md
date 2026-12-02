@@ -116,6 +116,12 @@ Update this after each piece of work: what got done, what's next, anything block
   unchanged. A PDF that can't be opened is refused at submit and replace (`400 INVALID_PDF`), and a stored one that
   can't be shown answers `422 INVALID_PDF` on `/view`. 199 backend tests pass; the Postman collection passes
   against the Docker backend (39 requests, 70 checks). See `docs/decisions.md` (2026-11-26).
+- 2026-12-02 (lecturer assistant's feedback), branch `feat/lecturer-feedback-email-sort-watermark`: email can go
+  to a real inbox through Gmail (optional `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`; Mailpit stays the default);
+  new `Submission.submittedAt` (first submit, kept on resubmit, backfilled) and
+  `GET /admin/submissions?sort=newest|oldest`; a darker watermark (near black, 35% opacity). 202 backend
+  tests pass; the Postman collection passes against the Docker backend (39 requests, 72 checks). See
+  `docs/decisions.md` (2026-12-02).
 
 ## How to run (fresh clone)
 1. `cp .env.example .env` (it has a public demo encryption key; make your own with `openssl rand -base64 32`)

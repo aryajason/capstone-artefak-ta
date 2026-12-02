@@ -123,6 +123,8 @@ async function createDemoSubmission(demo) {
       ...fields,
       createdAt,
       updatedAt: lastChange,
+      // Sama dengan entri DRAFT -> SUBMITTED di history().
+      submittedAt: demo.status === "DRAFT" ? null : new Date(createdAt.getTime() + DAY_MS),
       files: { create: storedFiles.map(({ sample, ...file }) => file) },
       auditLogs: { create: entries },
       ...(code && {

@@ -1,6 +1,9 @@
 const { PDFDocument, StandardFonts, degrees, grayscale } = require("pdf-lib");
 
 const BRAND = "DIKE UGM · Repository Artefak TA";
+// Hampir hitam dan agak transparan: jelas terlihat, tetapi teks skripsi di bawahnya tetap terbaca.
+const WATERMARK_COLOR = grayscale(0.1);
+const WATERMARK_OPACITY = 0.35;
 
 // Membuka PDF dengan pdf-lib. Gagal untuk file yang rusak, yang bukan PDF, dan yang dikunci password
 // (pdf-lib menolak PDF terenkripsi). Mengembalikan null kalau tidak bisa dibuka.
@@ -62,8 +65,8 @@ async function stampPdf(bytes, email, date) {
         y,
         size,
         font,
-        color: grayscale(0.5),
-        opacity: 0.25,
+        color: WATERMARK_COLOR,
+        opacity: WATERMARK_OPACITY,
         rotate: degrees((angle * 180) / Math.PI),
       });
     });
