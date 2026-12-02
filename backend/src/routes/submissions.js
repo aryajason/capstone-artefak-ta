@@ -76,7 +76,7 @@ async function changeStatus(req, submission, newStatus, data, details) {
         action: "STATUS_CHANGE",
         oldStatus: submission.status,
         newStatus,
-        ...(details && { details }), // kalau dihilangkan, tersimpan sebagai nilai kosong
+        ...(details && { details }), // kalau tidak ditulis, tersimpan sebagai nilai kosong
       },
     }),
   ]);
@@ -319,7 +319,7 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
     });
   }
 
-  // Upload link tidak bisa membatasi ukuran, jadi pengecekan inilah yang benar-benar menentukan.
+  // Upload link tidak bisa membatasi ukuran. Jadi pengecekan di sini yang benar-benar menentukan.
   const oversized = files.filter((file, i) => sizes[i] > maxBytes(file.kind));
   if (oversized.length > 0) {
     await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
@@ -327,7 +327,7 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
     throw fileTooLarge(oversized[0].kind);
   }
 
-  // Ekstensi .pdf saja tidak cukup: PDF yang rusak atau dikunci password akan gagal saat dilihat.
+  // Ekstensi .pdf saja tidak cukup. PDF yang rusak atau dikunci password akan gagal saat dilihat.
   const pdf = files.find((file) => file.kind === "DOCUMENT");
   if (!(await canOpenPdf(await storage.readFile(pdf.storageKey)))) {
     await storage.deleteFile(pdf.storageKey);

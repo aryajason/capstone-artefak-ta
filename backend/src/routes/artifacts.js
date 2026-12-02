@@ -10,7 +10,7 @@ const INCLUDE_ARTIFACT = { student: true, files: { orderBy: { uploadedAt: "asc" 
 
 const router = express.Router();
 
-// Semua role harus login; tidak ada pengunjung anonim.
+// Semua role harus login. Tidak ada pengunjung tanpa login.
 router.use(requireAuth);
 
 // Hanya artefak terverifikasi. PUBLIC dan INTERNAL: semua user yang login. PRIVATE: hanya pemilik dan admin.
@@ -19,8 +19,8 @@ function visibleTo(user) {
   return { status: "VERIFIED", OR: [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }, { studentId: user.id }] };
 }
 
-// Artefak yang belum terverifikasi dan yang tidak boleh diakses sama-sama dijawab 404, supaya keberadaan
-// artefak tersembunyi tidak ketahuan.
+// Artefak yang belum terverifikasi dan yang tidak boleh diakses sama-sama dijawab 404.
+// Jadi orang tidak bisa tahu bahwa artefak yang disembunyikan itu ada.
 async function loadArtifact(req) {
   const artifact = await prisma.submission.findFirst({
     where: { id: req.params.id, ...visibleTo(req.user) },

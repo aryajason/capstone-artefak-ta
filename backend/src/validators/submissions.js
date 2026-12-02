@@ -127,7 +127,7 @@ function validateQueueFilters(query) {
   return { status, q: text(query.q), sort, page, pageSize };
 }
 
-// submissionId yang tidak dikenal hanya tidak menemukan apa-apa.
+// submissionId yang tidak dikenal tidak error, hanya tidak menemukan apa-apa.
 function validateAuditLogFilters(query) {
   const action = query.action || null;
   const details = {};

@@ -50,8 +50,8 @@ const samples = Object.fromEntries(
   }),
 );
 
-// Entri audit log yang akan membawa submission ke statusnya, dengan waktu karangan setelah createdAt.
-// Mengembalikan entri-entrinya dan waktu perubahan terakhir.
+// Entri audit log yang membawa submission ke statusnya, dengan waktu buatan setelah createdAt.
+// Mengembalikan entri-entri itu dan waktu perubahan terakhir.
 function history(demo, createdAt) {
   const at = (days) => new Date(createdAt.getTime() + days * DAY_MS);
   const change = (actorId, oldStatus, newStatus, days, details) => ({

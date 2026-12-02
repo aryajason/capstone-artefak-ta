@@ -31,7 +31,7 @@ const get = (user, path) => {
 };
 const staff = (role) => createUser({ role, studentNumber: null, programme: null });
 
-// Submission dengan satu file; yang VERIFIED mendapat kode, diverifikasi pada verifiedAt.
+// Submission dengan satu file. Yang VERIFIED dapat kode, dan waktu verifikasinya verifiedAt.
 async function createArtifact(student, { verifiedAt = new Date(), status = "VERIFIED", ...fields } = {}) {
   const id = crypto.randomUUID();
   return prisma.submission.create({
@@ -267,7 +267,7 @@ test("the owner and an admin view and download a submission's files in any state
   }
   assert.equal((await get(owner, `${base}/no-such-file/download`)).status, 404);
 
-  // Baris file-nya ada, tetapi upload-nya tidak pernah selesai.
+  // Baris file-nya ada, tapi upload-nya tidak pernah selesai.
   const notUploaded = await createArtifact(owner, { status: "DRAFT" });
   const missing = await get(owner, `/submissions/${notUploaded.id}/files/${notUploaded.files[0].id}/view`);
   assert.equal(missing.status, 404);

@@ -35,10 +35,10 @@ function resendTooSoon(lastSentAt) {
   });
 }
 
-// Mengganti kode user, kecuali kode terakhir dikirim kurang dari 60 detik yang lalu. Pengecekan waktu
-// dan perubahannya adalah satu langkah database, jadi dua request bersamaan tidak bisa sama-sama lolos.
-// Tidak pernah menambah baris: kalau barisnya sudah hilang, akun itu baru saja diverifikasi dan tidak boleh
-// mendapat kode baru.
+// Mengganti kode user, kecuali kode terakhir dikirim kurang dari 60 detik yang lalu. Cek waktu dan
+// perubahannya terjadi dalam satu langkah database, jadi dua request bersamaan tidak bisa lolos dua-duanya.
+// Tidak pernah menambah baris. Kalau barisnya sudah hilang, akun itu baru saja diverifikasi dan tidak boleh
+// dapat kode baru.
 async function createCode(userId) {
   const { code, fields } = await newCode();
   const { count } = await prisma.emailVerification.updateMany({
@@ -57,7 +57,7 @@ async function createCode(userId) {
 }
 
 // Mengembalikan apakah email berhasil dikirim. Kalau tidak, resend berikutnya langsung diizinkan.
-// send adalah email yang dikirim: kode verifikasi, kecuali pemanggil menentukan lain.
+// send menentukan email yang dikirim. Default-nya kode verifikasi, kecuali pemanggil memilih yang lain.
 async function sendCode(user, code, send = emailService.sendVerificationCode) {
   try {
     await send(user.email, code);
@@ -114,8 +114,8 @@ async function checkCode(email, code) {
     throw new AppError(400, "VERIFICATION_CODE_EXPIRED", "That code has expired. Please ask for a new one.");
   }
 
-  // Hitung percobaannya dulu, dalam satu langkah database, supaya tebakan paralel tidak semuanya
-  // melihat "0 salah".
+  // Hitung percobaan dulu, dalam satu langkah database. Jadi tebakan yang datang bersamaan tidak
+  // semuanya melihat "0 salah".
   const { count } = await prisma.emailVerification.updateMany({
     where: { userId: row.userId, wrongAttempts: { lt: MAX_WRONG_ATTEMPTS } },
     data: { wrongAttempts: { increment: 1 } },
@@ -132,8 +132,8 @@ async function checkCode(email, code) {
 }
 
 // Menghabiskan kode dan mengaktifkan akun, dalam satu langkah. Kalau dua request membawa kode yang benar
-// bersamaan, atau kodenya baru saja diganti oleh resend, hanya satu delete yang menemukan barisnya dan
-// sisanya ditolak.
+// bersamaan, atau kodenya baru saja diganti oleh resend, hanya satu delete yang menemukan barisnya.
+// Sisanya ditolak.
 async function activateAccount(row, password) {
   const passwordHash = await passwordService.hashPassword(password);
   await prisma.$transaction(async (tx) => {

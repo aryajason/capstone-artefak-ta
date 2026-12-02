@@ -5,7 +5,7 @@ function checkResult(code) {
 }
 
 // Jawaban dari check atau revoke di docs/api.md. Submission, student-nya, dan files harus sudah di-load.
-// Tanpa email dan tanpa link download: Admin Fakultas hanya memastikan artefaknya ada.
+// Tanpa email dan tanpa link download. Admin Fakultas hanya perlu memastikan artefaknya ada.
 function toCodeCheck(code, { revokedBy, revokeReason }) {
   const { submission } = code;
   const { student } = submission;
@@ -32,7 +32,7 @@ function toCodeCheck(code, { revokedBy, revokeReason }) {
 }
 
 // Satu entri audit CODE_CHECKED atau CODE_REVOKED di GET /verification/history. Submission dan student-nya
-// harus sudah di-load. Check menyimpan hasilnya pada saat itu; revoke selalu berakhir REVOKED.
+// harus sudah di-load. Check menyimpan hasilnya saat itu. Hasil revoke selalu REVOKED.
 function toHistoryItem(entry) {
   const { submission } = entry;
   return {

@@ -6,7 +6,6 @@ dist/
 .env.*.local
 .vscode/
 
-# Local AI tooling, kept on our own computers
+# Tool AI lokal, hanya ada di komputer masing-masing
 CLAUDE.md
 .claude/
-.superpowers/

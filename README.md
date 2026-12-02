@@ -1,19 +1,19 @@
 # Artefak TA Repository
 
-Proyek capstone DIKE UGM. Website ini dipakai mahasiswa untuk meng-upload artefak Tugas Akhir (TA): PDF skripsi,
-dataset, dan source code. Admin memverifikasi artefak tersebut, lalu mahasiswa menerima kode konfirmasi lewat email.
-Admin Fakultas memakai kode itu untuk memastikan artefak TA mahasiswa sudah lengkap dan terverifikasi.
+Proyek capstone DIKE UGM. Di website ini mahasiswa meng-upload artefak Tugas Akhir (TA): PDF skripsi, dataset, dan
+source code. Admin memverifikasi artefak itu, lalu mahasiswa dapat kode konfirmasi lewat email. Admin Fakultas
+memakai kode itu untuk mengecek bahwa artefak TA mahasiswa sudah lengkap dan terverifikasi.
 
 ## Alur utama
 
-1. **Upload.** Mahasiswa mendaftar dengan email `@mail.ugm.ac.id`, mengisi profil, membuat submission, meng-upload
-   file-nya, lalu mengirimkannya untuk direview.
-2. **Verifikasi.** Admin mereview submission. Admin bisa memverifikasinya, atau mengembalikannya dengan catatan
-   revisi. Setelah revisi, mahasiswa mengirim ulang beserta catatan perubahan.
-3. **Kode lewat email.** Saat submission terverifikasi, mahasiswa menerima kode konfirmasi seperti
+1. **Upload.** Mahasiswa daftar dengan email `@mail.ugm.ac.id`, mengisi profil, membuat submission, meng-upload
+   file, lalu mengirimnya untuk direview.
+2. **Verifikasi.** Admin mereview submission. Admin bisa memverifikasi, atau mengembalikannya dengan catatan
+   revisi. Setelah revisi, mahasiswa mengirim ulang dengan catatan perubahan.
+3. **Kode lewat email.** Kalau submission terverifikasi, mahasiswa dapat kode konfirmasi seperti
    `TA-8F3K-Q7XM-2PHD`.
 4. **Cek kode.** Admin Fakultas memasukkan kode itu dan melihat apakah kodenya valid. Kalau ada masalah, Admin
-   Fakultas bisa me-revoke kode tersebut beserta alasannya.
+   Fakultas bisa me-revoke kode itu dengan alasannya.
 
 Artefak yang sudah terverifikasi muncul di repository dan bisa dicari oleh semua user yang login. PDF skripsi hanya
 bisa dilihat di halaman, tidak bisa di-download.
@@ -23,23 +23,23 @@ bisa dilihat di halaman, tidak bisa di-download.
 | Role | Siapa | Yang bisa dilakukan |
 | --- | --- | --- |
 | `STUDENT` | Mahasiswa | Upload artefak, mengirim untuk direview, merevisi, melihat status dan kode konfirmasi |
-| `ADMIN` | Admin | Mereview antrean submission, memverifikasi atau meminta revisi, melihat statistik dan audit log |
+| `ADMIN` | Admin | Mereview antrean submission, memverifikasi atau minta revisi, melihat statistik dan audit log |
 | `FACULTY_ADMIN` | Admin Fakultas | Mengecek kode konfirmasi, me-revoke kode, melihat riwayat pengecekan |
 
-Tidak ada pengunjung anonim: selain halaman login dan registrasi, semua halaman butuh login.
+Tidak ada pengunjung tanpa login. Selain halaman login dan registrasi, semua halaman butuh login.
 
 ## Stack
 
 - **Frontend:** React, Vite, TypeScript, Tailwind CSS, React Router (di `frontend/`)
 - **Backend:** Node.js, Express 5, Prisma 5, PostgreSQL (di `backend/`)
-- **Penyimpanan file:** MinIO (kompatibel dengan S3), setiap file dienkripsi (SSE-S3, AES-256)
-- **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim), atau ke inbox
-  sungguhan lewat Gmail kalau diatur (lihat [Email sungguhan lewat Gmail](#email-sungguhan-lewat-gmail))
-- Semuanya berjalan dengan Docker Compose
+- **Penyimpanan file:** MinIO (mirip S3). Setiap file dienkripsi (SSE-S3, AES-256).
+- **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim). Bisa juga ke inbox
+  sungguhan lewat Gmail kalau diatur (lihat [Email sungguhan lewat Gmail](#email-sungguhan-lewat-gmail)).
+- Semuanya jalan dengan Docker Compose.
 
 ## Menjalankan dengan Docker
 
-Yang dibutuhkan: [Docker Desktop](https://www.docker.com/products/docker-desktop/) yang sedang berjalan, dan Node.js
+Yang dibutuhkan: [Docker Desktop](https://www.docker.com/products/docker-desktop/) yang sedang jalan, dan Node.js
 untuk frontend.
 
 1. Jalankan backend dan semua service-nya:
@@ -49,8 +49,8 @@ untuk frontend.
    docker compose up --build
    ```
 
-   Perintah ini menyalakan database, MinIO, Mailpit, dan backend. Backend menyiapkan database serta mengisi test user
-   dan data demo dengan sendirinya. Backend siap kalau log menampilkan `Backend running on http://localhost:3000`.
+   Perintah ini menyalakan database, MinIO, Mailpit, dan backend. Backend menyiapkan database dan mengisi test user
+   serta data demo sendiri. Backend siap kalau log menampilkan `Backend running on http://localhost:3000`.
 
 2. Di terminal kedua, jalankan frontend:
 
@@ -69,7 +69,7 @@ untuk frontend.
 
 Catatan:
 - Setiap `docker compose up` mengembalikan data demo ke awal. Data lain yang kamu buat tetap ada.
-- `Ctrl+C` menghentikan semuanya. `docker compose down` menghapus container, tetapi datanya tetap tersimpan.
+- `Ctrl+C` menghentikan semuanya. `docker compose down` menghapus container, tapi datanya tetap tersimpan.
 - Setelah pull kode backend baru, tetap pakai `--build` supaya image backend dibuat ulang.
 
 ### Development backend
@@ -86,12 +86,12 @@ npx prisma db seed
 npm run dev
 ```
 
-Test: `cd backend && npm test` (service Docker harus sedang berjalan).
+Test: `cd backend && npm test` (service Docker harus sedang jalan).
 
 ### Email sungguhan lewat Gmail
 
-Secara default semua email masuk ke Mailpit (http://localhost:8025). Supaya email sampai ke inbox sungguhan, pakai
-akun Gmail proyek dengan App Password:
+Biasanya semua email masuk ke Mailpit (http://localhost:8025). Supaya email sampai ke inbox sungguhan, pakai akun
+Gmail proyek dengan App Password:
 
 1. Login ke akun Gmail proyek, buka https://myaccount.google.com/security, lalu nyalakan **2-Step Verification**.
 2. Buka https://myaccount.google.com/apppasswords, buat App Password (namanya bebas, misalnya "Artefak TA"), lalu
@@ -110,16 +110,16 @@ akun Gmail proyek dengan App Password:
    Port 587 juga bisa, dengan `SMTP_SECURE=false`.
 4. Jalankan ulang backend (`docker compose up --build` atau `npm run dev`).
 
-Kalau `SMTP_USER` kosong, backend kembali mengirim ke Mailpit. **Jangan pernah commit password sungguhan:** hanya
+Kalau `SMTP_USER` kosong, backend kembali mengirim ke Mailpit. **Jangan pernah commit password sungguhan.** Hanya
 `.env.example` yang masuk ke GitHub, `.env` tidak.
 
 ## Dokumentasi API dan Postman
 
-- **Kontrak API:** [docs/api.md](docs/api.md), berisi semua endpoint, siapa yang boleh memanggilnya, serta contoh
+- **Kontrak API:** [docs/api.md](docs/api.md). Isinya semua endpoint, siapa yang boleh memanggilnya, dan contoh
   request dan response.
-- **Postman collection:** [docs/postman/](docs/postman/README.md), berisi request utama dalam urutan demo, cara
-  menjalankannya, akun demo dan kode untuk dicoba, serta error case yang bisa dicoba manual.
-- **Keputusan proyek:** [docs/decisions.md](docs/decisions.md), berisi setiap keputusan dan perubahannya, yang
+- **Postman collection:** [docs/postman/](docs/postman/README.md). Isinya request utama dalam urutan demo, cara
+  menjalankannya, akun demo dan kode untuk dicoba, dan error case yang bisa dicoba manual.
+- **Keputusan proyek:** [docs/decisions.md](docs/decisions.md). Isinya setiap keputusan dan perubahannya, yang
   terbaru di atas.
 
 ## Tim

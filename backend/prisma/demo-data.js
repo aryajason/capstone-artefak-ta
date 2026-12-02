@@ -1,5 +1,5 @@
 // Data demo untuk `npx prisma db seed`: mahasiswa dan submission di setiap status, supaya demo terlihat nyata.
-// Setiap id tetap, jadi menjalankan seed lagi mengganti submission ini dan tidak menyentuh yang lain.
+// Id-nya selalu sama. Jadi kalau seed dijalankan lagi, hanya submission ini yang diganti. Yang lain tidak disentuh.
 
 const DEMO_PASSWORD = "demo-password-123"; // hanya untuk development lokal
 
@@ -44,9 +44,9 @@ const demoStudents = [
 const pdf = (fileName) => ({ kind: "DOCUMENT", sample: "sample-thesis.pdf", mimeType: "application/pdf", fileName });
 const csv = (fileName) => ({ kind: "DATASET", sample: "sample-data.csv", mimeType: "text/csv", fileName });
 
-// createdAt adalah waktu draft dibuat. Seed menambahkan sisa riwayatnya berdasarkan status:
-// submit 1 hari kemudian, review 3 hari kemudian, revoke 10 hari kemudian. checked: Sari mengecek kodenya
-// 9 hari kemudian, supaya riwayat di dashboard fakultasnya tidak kosong.
+// createdAt adalah waktu draft dibuat. Seed menambah sisa riwayatnya sesuai status:
+// submit 1 hari kemudian, review 3 hari kemudian, revoke 10 hari kemudian.
+// checked: Sari mengecek kodenya 9 hari kemudian, supaya riwayat di dashboard fakultasnya tidak kosong.
 const demoSubmissions = [
   {
     id: "3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382",

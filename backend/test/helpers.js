@@ -71,7 +71,7 @@ async function resetDb() {
 }
 
 // Mahasiswa terverifikasi dengan profil lengkap, kecuali fields menentukan lain.
-// { verified: false } membuat mahasiswa yang sudah daftar tetapi belum verifikasi: tanpa password, tanpa profil.
+// { verified: false } membuat mahasiswa yang sudah daftar tapi belum verifikasi: tanpa password, tanpa profil.
 async function createUser({ verified = true, ...fields } = {}) {
   userCount += 1;
   const email = fields.email ?? `student${userCount}@mail.ugm.ac.id`;

@@ -1,155 +1,157 @@
 # Postman collection
 
-`artefak-ta.postman_collection.json` holds the main requests of `docs/api.md`, in demo order. It shows the main
-paths working. The error cases to try by hand are under [Error cases to try by hand](#error-cases-to-try-by-hand).
+`artefak-ta.postman_collection.json` berisi request utama dari `docs/api.md`, dalam urutan demo. Collection ini
+menunjukkan bahwa alur utama jalan. Error case yang bisa dicoba manual ada di bagian
+[Error case yang bisa dicoba manual](#error-case-yang-bisa-dicoba-manual).
 
-## Before you run it
+## Sebelum menjalankan
 
 1. `docker compose up -d`
-2. In `backend/`: `npx prisma db seed`, then `npm run dev`
+2. Di `backend/`: `npx prisma db seed`, lalu `npm run dev`
 
-## Import and run
+## Import dan jalankan
 
-1. In Postman: **Import** → **File** → pick `artefak-ta.postman_collection.json`.
-2. Right-click the collection → **Run collection** → **Run Artefak TA**. All requests should pass.
+1. Di Postman: **Import** → **File** → pilih `artefak-ta.postman_collection.json`.
+2. Klik kanan collection → **Run collection** → **Run Artefak TA**. Semua request harus lolos.
 
-You can also send the requests one by one, top to bottom. Every login saves its token, and every request that
-creates something saves its id, in the collection's **Variables** tab. No environment is needed.
+Kamu juga bisa mengirim request satu per satu, dari atas ke bawah. Setiap login menyimpan token-nya, dan setiap
+request yang membuat sesuatu menyimpan id-nya, di tab **Variables** milik collection. Tidak perlu environment.
 
-From the command line: `npx newman run docs/postman/artefak-ta.postman_collection.json`
+Dari command line: `npx newman run docs/postman/artefak-ta.postman_collection.json`
 
-## What it does
+## Isinya
 
-| Folder | As | What |
+| Folder | Sebagai | Apa |
 | --- | --- | --- |
-| 1. Log in | Maya, Rizky, Sari, Dimas | Saves `mayaToken`, `adminToken`, `facultyToken`, `demoToken` |
-| 2. Register and verify | A new student | Registers `student<time>@mail.ugm.ac.id`, reads the code from Mailpit's API, verifies, logs in, fills in the profile |
-| 3. Upload flow | The new student | Draft, the size limits (a 31 MB PDF is refused, a 31 MB dataset gets a link and is removed again), upload link, PUT a small real PDF straight to MinIO (checks it's stored encrypted, `AES256`), submit |
-| 4. Admin review | Rizky, then the student | Stats, queue (oldest first, checks the order by `submittedAt`), open, view the PDF (checks it's watermarked: a different size from the stored file), send back, edit the title, upload a new PDF and replace the old one, submit again with a change note, verify (saves `code`), audit log (checks `FILE_REPLACED` and the note) |
-| 5. Faculty | Sari | Checks the new code, revokes it, then sees both in her check history |
-| 6. Repository (logged in) | Dimas, Sari | Search (`401` without a token), Maya's `PUBLIC` thesis and its PDF as Dimas, Laras's `INTERNAL` one as Sari (viewing it without a token is `401`). Each PDF check looks for `application/pdf`, `inline` and `no-store` (every viewed PDF is a watermarked copy) |
+| 1. Log in | Maya, Rizky, Sari, Dimas | Menyimpan `mayaToken`, `adminToken`, `facultyToken`, `demoToken` |
+| 2. Register and verify | Mahasiswa baru | Daftar `student<time>@mail.ugm.ac.id`, membaca kode dari API Mailpit, verifikasi, login, mengisi profil |
+| 3. Upload flow | Mahasiswa baru itu | Draft, batas ukuran (PDF 31 MB ditolak, dataset 31 MB dapat link lalu dihapus lagi), upload link, PUT PDF asli yang kecil langsung ke MinIO (cek file disimpan terenkripsi, `AES256`), submit |
+| 4. Admin review | Rizky, lalu mahasiswa itu | Statistik, antrean (yang paling lama di atas, cek urutan menurut `submittedAt`), buka submission, lihat PDF (cek ada watermark: ukurannya beda dari file yang disimpan), kembalikan untuk revisi, ubah judul, upload PDF baru dan ganti PDF lama, submit lagi dengan catatan perubahan, verifikasi (menyimpan `code`), audit log (cek `FILE_REPLACED` dan catatannya) |
+| 5. Faculty | Sari | Cek kode baru, me-revoke kode itu, lalu melihat keduanya di riwayat pengecekannya |
+| 6. Repository (logged in) | Dimas, Sari | Pencarian (`401` tanpa token), skripsi `PUBLIC` milik Maya dan PDF-nya sebagai Dimas, skripsi `INTERNAL` milik Laras sebagai Sari (melihatnya tanpa token hasilnya `401`). Setiap cek PDF mencari `application/pdf`, `inline` dan `no-store` (setiap PDF yang dilihat adalah salinan dengan watermark) |
 
-Each run leaves one new student with one revoked submission in the database. They don't affect the demo data. To
-remove them, delete them in `npx prisma studio`.
+Setiap run meninggalkan satu mahasiswa baru dengan satu submission yang sudah di-revoke di database. Data ini tidak
+mengganggu data demo. Untuk menghapusnya, hapus lewat `npx prisma studio`.
 
-`baseUrl` (`http://localhost:3000`) and `mailpitUrl` (`http://localhost:8025`) are collection variables, if the
-ports ever change.
+`baseUrl` (`http://localhost:3000`) dan `mailpitUrl` (`http://localhost:8025`) adalah variable collection, kalau
+nanti port-nya berubah.
 
-## Demo logins
+## Akun demo
 
-From `npx prisma db seed` (also run by `docker compose up`). For local development only.
+Dibuat oleh `npx prisma db seed` (juga dijalankan oleh `docker compose up`). Hanya untuk development lokal.
 
-| Who | Email | Password | What they have |
+| Siapa | Email | Password | Yang dimiliki |
 | --- | --- | --- | --- |
-| Maya Chen (student) | `maya@mail.ugm.ac.id` | `maya-password-123` | Verified "Tangible Interfaces…", "Accessible Wayfinding…" sent back for revision |
-| Rizky Pratama (admin) | `rizky@ugm.ac.id` | `rizky-password-123` | Queue with 2 in review: Nadia's and Fajar's |
-| Sari Wulandari (faculty admin) | `sari@ugm.ac.id` | `sari-password-123` | Revoked "Automated Essay Scoring…", and a few checks in her history |
-| Dimas Saputra (student) | `dimas@mail.ugm.ac.id` | `demo-password-123` | A draft, one sent back for revision, one revoked |
-| Nadia Putri (student) | `nadia@mail.ugm.ac.id` | `demo-password-123` | One in review, one verified `PRIVATE` |
-| Fajar Nugroho (student) | `fajar@mail.ugm.ac.id` | `demo-password-123` | One in review, one verified `PUBLIC` |
-| Laras Wibowo (student) | `laras@mail.ugm.ac.id` | `demo-password-123` | A draft, one verified `INTERNAL` |
+| Maya Chen (mahasiswa) | `maya@mail.ugm.ac.id` | `maya-password-123` | "Tangible Interfaces…" terverifikasi, "Accessible Wayfinding…" dikembalikan untuk revisi |
+| Rizky Pratama (admin) | `rizky@ugm.ac.id` | `rizky-password-123` | Antrean dengan 2 yang sedang direview: milik Nadia dan Fajar |
+| Sari Wulandari (admin fakultas) | `sari@ugm.ac.id` | `sari-password-123` | "Automated Essay Scoring…" yang sudah di-revoke, dan beberapa pengecekan di riwayatnya |
+| Dimas Saputra (mahasiswa) | `dimas@mail.ugm.ac.id` | `demo-password-123` | Satu draft, satu dikembalikan untuk revisi, satu di-revoke |
+| Nadia Putri (mahasiswa) | `nadia@mail.ugm.ac.id` | `demo-password-123` | Satu sedang direview, satu terverifikasi `PRIVATE` |
+| Fajar Nugroho (mahasiswa) | `fajar@mail.ugm.ac.id` | `demo-password-123` | Satu sedang direview, satu terverifikasi `PUBLIC` |
+| Laras Wibowo (mahasiswa) | `laras@mail.ugm.ac.id` | `demo-password-123` | Satu draft, satu terverifikasi `INTERNAL` |
 
-Codes to try at the faculty check:
+Kode untuk dicoba di cek fakultas:
 
-| Code | Result | Thesis |
+| Kode | Hasil | Skripsi |
 | --- | --- | --- |
 | `TA-8F3K-Q7XM-2PHD` | `VALID` | Maya, Tangible Interfaces (`PUBLIC`) |
 | `TA-5DGS-8TBN-2WKR` | `VALID` | Fajar, Drone Photogrammetry (`PUBLIC`) |
-| `TA-4JRW-9KCZ-T6NB` | `VALID` | Laras, Javanese Script app (`INTERNAL`) |
-| `TA-7HPQ-3MVA-X5EY` | `VALID` | Nadia, BLE Indoor Positioning (`PRIVATE`, hidden from the repository) |
-| `TA-9QZE-4HFM-7CPV` | `REVOKED` | Dimas, Automated Essay Scoring, with Sari's reason |
+| `TA-4JRW-9KCZ-T6NB` | `VALID` | Laras, aplikasi Aksara Jawa (`INTERNAL`) |
+| `TA-7HPQ-3MVA-X5EY` | `VALID` | Nadia, BLE Indoor Positioning (`PRIVATE`, tidak tampil di repository) |
+| `TA-9QZE-4HFM-7CPV` | `REVOKED` | Dimas, Automated Essay Scoring, dengan alasan dari Sari |
 
-Revoking a code is final. Run `npx prisma db seed` again (or restart the backend container) to get the demo back.
+Me-revoke kode tidak bisa dibatalkan. Jalankan `npx prisma db seed` lagi (atau restart container backend) untuk
+mengembalikan data demo.
 
-## Error cases to try by hand
+## Error case yang bisa dicoba manual
 
-Run the collection once first, so the tokens and ids below are saved in its **Variables** tab. Emails arrive at
-http://localhost:8025 (Mailpit). Resends need 60 seconds between them; to skip the wait, or to make a code expire,
-change `lastSentAt` or `expiresAt` in `npx prisma studio`.
+Jalankan collection sekali dulu, supaya token dan id di bawah tersimpan di tab **Variables**. Email masuk ke
+http://localhost:8025 (Mailpit). Resend harus berjarak 60 detik. Untuk melewati waktu tunggu, atau untuk membuat kode
+kedaluwarsa, ubah `lastSentAt` atau `expiresAt` di `npx prisma studio`.
 
 **Auth**
 
-| Request | Change | Expect |
+| Request | Yang diubah | Hasil |
 | --- | --- | --- |
-| `POST /auth/register` | `{"email":"budi@gmail.com"}` | `400 VALIDATION_ERROR` naming `email` |
-| `POST /auth/register` | The same new email twice at once | `429 RESEND_TOO_SOON`, `retryAfterSeconds` |
-| `POST /auth/register` | An email that is already verified (also in capitals) | `409 EMAIL_ALREADY_REGISTERED` |
-| `POST /auth/register` | A new email with `"role":"ADMIN"` | `201`; Prisma Studio shows `STUDENT` |
-| `POST /auth/login` | A registered email that isn't verified yet | `401 INVALID_CREDENTIALS` |
-| `POST /auth/login` | `{"email":"nobody@mail.ugm.ac.id","password":"whatever-1"}` | `401`, same message as a wrong password |
+| `POST /auth/register` | `{"email":"budi@gmail.com"}` | `400 VALIDATION_ERROR` dengan `email` |
+| `POST /auth/register` | Email baru yang sama dua kali bersamaan | `429 RESEND_TOO_SOON`, `retryAfterSeconds` |
+| `POST /auth/register` | Email yang sudah terverifikasi (juga dengan huruf besar) | `409 EMAIL_ALREADY_REGISTERED` |
+| `POST /auth/register` | Email baru dengan `"role":"ADMIN"` | `201`; Prisma Studio menunjukkan `STUDENT` |
+| `POST /auth/login` | Email terdaftar yang belum diverifikasi | `401 INVALID_CREDENTIALS` |
+| `POST /auth/login` | `{"email":"nobody@mail.ugm.ac.id","password":"whatever-1"}` | `401`, pesannya sama dengan password salah |
 | `POST /auth/login` | `{}` | `400 VALIDATION_ERROR` |
-| `POST /auth/verify-email` | `"code":"12"` | `400 VALIDATION_ERROR`, no attempt used |
-| `POST /auth/verify-email` | A wrong 6-digit code | `400 INVALID_VERIFICATION_CODE`, `attemptsLeft: 4` |
-| `POST /auth/verify-email` | The wrong code 5 times, then once more | 5th: `attemptsLeft: 0`; 6th: `429 TOO_MANY_ATTEMPTS` |
-| `POST /auth/verify-email` | `expiresAt` set to the past in Studio | `400 VERIFICATION_CODE_EXPIRED` |
-| `POST /auth/resend-code` | A verified or unknown email | `202`, no email in Mailpit |
-| `GET /auth/me` | No Auth, or the token with one character changed | `401 UNAUTHENTICATED` |
+| `POST /auth/verify-email` | `"code":"12"` | `400 VALIDATION_ERROR`, tidak memakai percobaan |
+| `POST /auth/verify-email` | Kode 6 digit yang salah | `400 INVALID_VERIFICATION_CODE`, `attemptsLeft: 4` |
+| `POST /auth/verify-email` | Kode salah 5 kali, lalu sekali lagi | Ke-5: `attemptsLeft: 0`; ke-6: `429 TOO_MANY_ATTEMPTS` |
+| `POST /auth/verify-email` | `expiresAt` diubah ke masa lalu di Studio | `400 VERIFICATION_CODE_EXPIRED` |
+| `POST /auth/resend-code` | Email yang sudah terverifikasi atau tidak dikenal | `202`, tidak ada email di Mailpit |
+| `GET /auth/me` | Tanpa Auth, atau token dengan satu karakter diubah | `401 UNAUTHENTICATED` |
 | `PUT /auth/me/profile` | Bearer `{{adminToken}}` | `403 FORBIDDEN` |
-| `PUT /auth/me/profile` | `"studentNumber":"22498765"` | `400 VALIDATION_ERROR` naming `studentNumber` |
-| `PUT /auth/me/profile` | As a student whose submission has left `DRAFT` | `409 PROFILE_LOCKED` |
+| `PUT /auth/me/profile` | `"studentNumber":"22498765"` | `400 VALIDATION_ERROR` dengan `studentNumber` |
+| `PUT /auth/me/profile` | Sebagai mahasiswa yang submission-nya sudah keluar dari `DRAFT` | `409 PROFILE_LOCKED` |
 | `PATCH /admin/users/:id/profile` | Bearer `{{mayaToken}}` | `403 FORBIDDEN` |
-| `PATCH /admin/users/:id/profile` | An unknown id | `404 NOT_FOUND` |
-| `POST /auth/forgot` | `{"email":"nobody@mail.ugm.ac.id"}` | `202`, same message, no email in Mailpit |
+| `PATCH /admin/users/:id/profile` | Id yang tidak dikenal | `404 NOT_FOUND` |
+| `POST /auth/forgot` | `{"email":"nobody@mail.ugm.ac.id"}` | `202`, pesannya sama, tidak ada email di Mailpit |
 | `POST /auth/reset` | `"code":"000000"` | `400 INVALID_VERIFICATION_CODE`, `attemptsLeft: 4` |
 | `POST /auth/reset` | `"newPassword":"short"` | `400 VALIDATION_ERROR`, `details.newPassword` |
-| `POST /auth/reset` | The right code a second time | `400 INVALID_VERIFICATION_CODE` |
+| `POST /auth/reset` | Kode yang benar untuk kedua kalinya | `400 INVALID_VERIFICATION_CODE` |
 
-After a reset, `npx prisma db seed` gives a demo student back `demo-password-123`.
+Setelah reset, `npx prisma db seed` mengembalikan password mahasiswa demo ke `demo-password-123`.
 
-**Submissions and uploads** (as a student, unless the row says otherwise)
+**Submission dan upload** (sebagai mahasiswa, kecuali barisnya bilang lain)
 
-| Request | Change | Expect |
+| Request | Yang diubah | Hasil |
 | --- | --- | --- |
-| `POST /submissions` | No Auth | `401 UNAUTHENTICATED` |
+| `POST /submissions` | Tanpa Auth | `401 UNAUTHENTICATED` |
 | `POST /submissions` | Bearer `{{adminToken}}` | `403 FORBIDDEN` |
 | `POST /submissions` | `{"title":"x"}` | `400 VALIDATION_ERROR` |
 | `POST /submissions/:id/files` | `"fileName":"virus.exe"` | `400 UNSUPPORTED_FILE_TYPE` |
-| `POST /submissions/:id/files` | A `DOCUMENT` with `"sizeBytes":31457281` (30 MB + 1 byte) | `413 FILE_TOO_LARGE`, "The thesis PDF can be at most 30 MB." |
-| `POST /submissions/:id/files` | A `DATASET` with `"sizeBytes":104857601` (100 MB + 1 byte) | `413 FILE_TOO_LARGE`, "A DATASET file can be at most 100 MB." |
-| `POST /submissions/:id/submit` | Before the file is uploaded to MinIO | `400 FILE_NOT_UPLOADED`, `details.fileIds` |
-| `POST /submissions/:id/submit` | Upload `hello world` (not a real PDF) as the `DOCUMENT` | `400 INVALID_PDF`, and the file is deleted |
-| `POST /submissions/:id/submit` | A draft with no `DOCUMENT` file | `400 VALIDATION_ERROR` |
-| `POST /submissions/:id/submit` | After it's already `SUBMITTED` | `409 INVALID_STATE` |
-| `POST /submissions/:id/submit` | A resubmit from `NEED_REVISION` without `changeNote` | `400 VALIDATION_ERROR` |
-| `DELETE /submissions/:id/files/:fileId` | The same file twice | 2nd: `404 NOT_FOUND` |
+| `POST /submissions/:id/files` | `DOCUMENT` dengan `"sizeBytes":31457281` (30 MB + 1 byte) | `413 FILE_TOO_LARGE`, "The thesis PDF can be at most 30 MB." |
+| `POST /submissions/:id/files` | `DATASET` dengan `"sizeBytes":104857601` (100 MB + 1 byte) | `413 FILE_TOO_LARGE`, "A DATASET file can be at most 100 MB." |
+| `POST /submissions/:id/submit` | Sebelum file di-upload ke MinIO | `400 FILE_NOT_UPLOADED`, `details.fileIds` |
+| `POST /submissions/:id/submit` | Upload `hello world` (bukan PDF asli) sebagai `DOCUMENT` | `400 INVALID_PDF`, dan file-nya dihapus |
+| `POST /submissions/:id/submit` | Draft tanpa file `DOCUMENT` | `400 VALIDATION_ERROR` |
+| `POST /submissions/:id/submit` | Setelah statusnya sudah `SUBMITTED` | `409 INVALID_STATE` |
+| `POST /submissions/:id/submit` | Resubmit dari `NEED_REVISION` tanpa `changeNote` | `400 VALIDATION_ERROR` |
+| `DELETE /submissions/:id/files/:fileId` | File yang sama dua kali | Ke-2: `404 NOT_FOUND` |
 | `GET /submissions/me` | `?status=DONE` | `400 VALIDATION_ERROR`, `details.status` |
 | `GET /submissions/:id` | Bearer `{{facultyToken}}` | `403 FORBIDDEN` |
 | `GET /submissions/:id` | `/submissions/nope` | `404 NOT_FOUND` |
-| `PATCH /submissions/:id` | As the student while it's `SUBMITTED` | `409 INVALID_STATE` |
+| `PATCH /submissions/:id` | Sebagai mahasiswa saat statusnya `SUBMITTED` | `409 INVALID_STATE` |
 | `PATCH /submissions/:id` | `{}` | `400 VALIDATION_ERROR` |
 | `GET /submissions/:id/files/:fileId/download` | Bearer `{{facultyToken}}` | `403 FORBIDDEN` |
 
-**Admin** (Bearer `{{adminToken}}`, unless the row says otherwise)
+**Admin** (Bearer `{{adminToken}}`, kecuali barisnya bilang lain)
 
-| Request | Change | Expect |
+| Request | Yang diubah | Hasil |
 | --- | --- | --- |
 | `GET /admin/stats` | Bearer `{{mayaToken}}` | `403 FORBIDDEN` |
-| `GET /admin/submissions` | `?status=DRAFT` | `400 VALIDATION_ERROR` (drafts are never in the queue) |
+| `GET /admin/submissions` | `?status=DRAFT` | `400 VALIDATION_ERROR` (draft tidak pernah masuk antrean) |
 | `PATCH /submissions/:id/request-revision` | `{"revisionNote":"short"}` | `400 VALIDATION_ERROR` |
 | `PATCH /submissions/:id/verify` | Bearer `{{mayaToken}}` | `403 FORBIDDEN` |
-| `PATCH /submissions/:id/verify` | Twice | 2nd: `409 INVALID_STATE` |
+| `PATCH /submissions/:id/verify` | Dua kali | Ke-2: `409 INVALID_STATE` |
 | `GET /admin/audit-logs` | Bearer `{{facultyToken}}` | `403 FORBIDDEN` |
 | `GET /admin/audit-logs` | `?action=DELETED` | `400 VALIDATION_ERROR` |
-| `GET /admin/audit-logs` | `?action=CODE_REVOKED` | `200`, Sari's revoke of `TA-9QZE-4HFM-7CPV` with the reason |
+| `GET /admin/audit-logs` | `?action=CODE_REVOKED` | `200`, revoke `TA-9QZE-4HFM-7CPV` oleh Sari dengan alasannya |
 
-**Faculty** (Bearer `{{facultyToken}}`, unless the row says otherwise)
+**Fakultas** (Bearer `{{facultyToken}}`, kecuali barisnya bilang lain)
 
-| Request | Change | Expect |
+| Request | Yang diubah | Hasil |
 | --- | --- | --- |
 | `POST /verification/check` | Bearer `{{adminToken}}` | `403 FORBIDDEN` |
 | `POST /verification/check` | `{"code":""}` | `400 VALIDATION_ERROR` |
 | `POST /verification/check` | `{"code":"TA-ZZZZ-ZZZZ-ZZZZ"}` | `404 CODE_NOT_FOUND` |
-| `POST /verification/check` | `{"code":"ta 8f3k q7xm 2phd"}` | `200`, `result: VALID`, the code with dashes |
+| `POST /verification/check` | `{"code":"ta 8f3k q7xm 2phd"}` | `200`, `result: VALID`, kodenya dengan tanda strip |
 | `PATCH /verification/:code/revoke` | `{"reason":"short"}` | `400 VALIDATION_ERROR` |
-| `PATCH /verification/:code/revoke` | A code that is already revoked | `409 CODE_ALREADY_REVOKED` |
+| `PATCH /verification/:code/revoke` | Kode yang sudah di-revoke | `409 CODE_ALREADY_REVOKED` |
 | `GET /verification/history` | `?pageSize=0` | `400 VALIDATION_ERROR`, `details.pageSize` |
 | `GET /verification/history` | Bearer `{{adminToken}}` | `403 FORBIDDEN` |
 
-**Repository** (any logged-in role)
+**Repository** (role apa pun yang sudah login)
 
-| Request | Change | Expect |
+| Request | Yang diubah | Hasil |
 | --- | --- | --- |
-| `GET /artifacts` | No Auth | `401 UNAUTHENTICATED` |
+| `GET /artifacts` | Tanpa Auth | `401 UNAUTHENTICATED` |
 | `GET /artifacts` | `?year=abc` | `400 VALIDATION_ERROR` |
-| `GET /artifacts/:id` | Nadia's `PRIVATE` thesis, as anyone but Nadia or an admin | `404 NOT_FOUND` |
-| `GET /artifacts/:id/files/:fileId/view` | A dataset instead of the thesis PDF | `403 FORBIDDEN` |
+| `GET /artifacts/:id` | Skripsi `PRIVATE` milik Nadia, sebagai siapa pun selain Nadia atau admin | `404 NOT_FOUND` |
+| `GET /artifacts/:id/files/:fileId/view` | Dataset, bukan PDF skripsi | `403 FORBIDDEN` |

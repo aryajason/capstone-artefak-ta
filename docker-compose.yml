@@ -1,10 +1,10 @@
-# Everything for the demo: the database, file storage, a fake mail inbox and the backend.
-# Usernames and passwords come from the .env file next to this one (copy .env.example to .env).
-# Ports are bound to 127.0.0.1 so only your own laptop can reach them, not others on the Wi-Fi.
+# Semua yang dibutuhkan untuk demo: database, penyimpanan file, inbox email palsu dan backend.
+# Username dan password diambil dari file .env di sebelah file ini (salin .env.example ke .env).
+# Port hanya dibuka di 127.0.0.1. Jadi hanya laptop kamu sendiri yang bisa mengaksesnya, bukan orang lain di Wi-Fi.
 #
 # Demo: docker compose up --build
-# Backend development with automatic reload: docker compose up -d postgres minio mailpit,
-# then npm run dev in backend/ (it uses backend/.env).
+# Development backend dengan reload otomatis: docker compose up -d postgres minio mailpit,
+# lalu npm run dev di backend/ (memakai backend/.env).
 
 services:
   postgres:
@@ -24,17 +24,17 @@ services:
       retries: 10
 
   minio:
-    # MinIO no longer publishes official images; this is a community rebuild, pinned to one release.
+    # MinIO sudah tidak membuat image resmi. Ini image buatan komunitas, dikunci ke satu versi.
     image: coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      # Built-in static key for encrypting stored files (SSE-S3, AES-256). Local/demo only; a real
-      # deployment would use a key server (KMS). The backend turns on default encryption for the bucket.
+      # Static key bawaan untuk mengenkripsi file yang disimpan (SSE-S3, AES-256). Hanya untuk lokal/demo.
+      # Deployment sungguhan akan memakai key server (KMS). Backend menyalakan enkripsi default di bucket.
       MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?Add MINIO_KMS_SECRET_KEY to .env, see .env.example}
     ports:
-      - "127.0.0.1:9000:9000" # S3 API, used by the backend and by presigned URLs
+      - "127.0.0.1:9000:9000" # S3 API, dipakai backend dan presigned URL
       - "127.0.0.1:9001:9001" # web console: http://localhost:9001
     volumes:
       - miniodata:/data
@@ -42,22 +42,22 @@ services:
   mailpit:
     image: axllent/mailpit:v1.31.6
     ports:
-      - "127.0.0.1:1025:1025" # SMTP, the backend sends mail here
-      - "127.0.0.1:8025:8025" # inbox in the browser: http://localhost:8025
+      - "127.0.0.1:1025:1025" # SMTP, backend mengirim email ke sini
+      - "127.0.0.1:8025:8025" # inbox di browser: http://localhost:8025
 
   backend:
     build: ./backend
-    # Inside Docker the other services are reached by their names (postgres, minio, mailpit).
+    # Di dalam Docker, service lain dipanggil dengan namanya (postgres, minio, mailpit).
     environment:
       PORT: 3000
       FRONTEND_URL: http://localhost:5173
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_URL: http://localhost:9000 # the browser opens upload links here
+      MINIO_PUBLIC_URL: http://localhost:9000 # browser membuka upload link di sini
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ta-artifacts
-      # Email goes to Mailpit unless .env sets a real server (Gmail: see README and .env.example).
+      # Email masuk ke Mailpit, kecuali .env mengatur server sungguhan (Gmail: lihat README dan .env.example).
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
@@ -74,7 +74,7 @@ services:
         condition: service_started
       mailpit:
         condition: service_started
-    # MinIO can take a few seconds to start; if the backend gets there first, it stops and tries again.
+    # MinIO bisa butuh beberapa detik untuk start. Kalau backend siap lebih dulu, backend berhenti lalu mencoba lagi.
     restart: on-failure
 
 volumes:

@@ -17,8 +17,8 @@ function readUserId(req) {
   }
 }
 
-// Pengguna diambil dari database di setiap request, supaya pengguna yang dihapus atau role yang diganti
-// langsung berlaku. Hasilnya disimpan di req.user.
+// User diambil dari database di setiap request. Jadi kalau user dihapus atau role-nya diganti, langsung
+// berlaku. Hasilnya disimpan di req.user.
 async function requireAuth(req, res, next) {
   const user = await prisma.user.findUnique({ where: { id: readUserId(req) } });
   if (!user) throw unauthenticated();

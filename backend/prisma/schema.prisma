@@ -59,9 +59,9 @@ model User {
 
 model EmailVerification {
   id            String    @id @default(uuid())
-  userId        String    @unique // satu kode aktif per user; resend menggantinya
+  userId        String    @unique // satu kode aktif per user. Resend menggantinya
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash      String    // bcrypt, tidak pernah kode aslinya
+  codeHash      String    // hash bcrypt, bukan kode aslinya
   expiresAt     DateTime
   wrongAttempts Int       @default(0)
   lastSentAt    DateTime? // null = pengiriman terakhir gagal, jadi resend langsung diizinkan
@@ -79,7 +79,7 @@ model Submission {
   accessPolicy AccessPolicy      @default(INTERNAL)
   revisionNote String?           // alasan admin mengembalikannya
   changeNote   String?           // apa yang diubah mahasiswa, dikirim bersama resubmit terakhir
-  submittedAt  DateTime?         // submit pertama; tetap sama saat resubmit. null = belum pernah dikirim
+  submittedAt  DateTime?         // waktu submit pertama, tetap sama saat resubmit. null = belum pernah dikirim
   studentId    String
   student      User              @relation(fields: [studentId], references: [id])
   files        ArtifactFile[]
@@ -117,7 +117,7 @@ model AuditLog {
 
 model ConfirmationCode {
   id           String     @id @default(uuid())
-  code         String     @unique   // acak kriptografis, 10+ karakter
+  code         String     @unique   // dibuat acak dengan crypto, minimal 10 karakter
   submissionId String     @unique
   submission   Submission @relation(fields: [submissionId], references: [id])
   status       CodeStatus @default(ACTIVE)

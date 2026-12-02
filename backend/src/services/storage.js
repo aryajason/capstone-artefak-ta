@@ -31,8 +31,8 @@ function createClient(endpoint) {
 }
 
 const client = createClient(process.env.MINIO_ENDPOINT);
-// Upload link dibuka oleh browser, dan alamatnya ikut menjadi bagian dari signature.
-// Di dalam Docker backend memakai minio:9000, tetapi browser butuh localhost:9000, jadi link ditandatangani
+// Upload link dibuka oleh browser, dan alamatnya termasuk bagian dari signature.
+// Di dalam Docker, backend memakai minio:9000, tapi browser butuh localhost:9000. Jadi link ditandatangani
 // untuk MINIO_PUBLIC_URL. Di luar Docker keduanya sama.
 const linkClient = createClient(process.env.MINIO_PUBLIC_URL || process.env.MINIO_ENDPOINT);
 
@@ -42,7 +42,7 @@ function isNotFound(err) {
 
 // Membuat bucket kalau belum ada, dan menyalakan default encryption: MinIO mengenkripsi setiap file yang
 // disimpan (SSE-S3, AES-256) dengan MINIO_KMS_SECRET_KEY, dan mendekripsinya saat dibaca.
-// Berjalan setiap kali start; mengaturnya lagi tidak mengubah apa pun.
+// Jalan setiap kali start. Mengaturnya lagi tidak mengubah apa pun.
 async function ensureBucket() {
   const Bucket = process.env.MINIO_BUCKET;
   try {
@@ -119,7 +119,7 @@ async function streamFile(res, file) {
 }
 
 // Menampilkan PDF skripsi di halaman ("inline"), selalu dengan watermark berisi email yang melihat dan waktunya.
-// Yang dikirim adalah salinan; file di MinIO tidak diubah, jadi checksum-nya tetap cocok.
+// Yang dikirim adalah salinan. File di MinIO tidak diubah, jadi checksum-nya tetap cocok.
 // PDF yang tidak bisa dibuka tidak pernah dikirim tanpa watermark.
 async function viewPdf(res, file, viewer) {
   const stamped = await stampPdf(await readFile(file.storageKey), viewer.email, new Date());

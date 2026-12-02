@@ -1,204 +1,234 @@
-# Decisions
+# Keputusan
 
-The decisions we made after the original project plan was written, and the changes from it. Newest first. Each
-entry says what we decided, why, and what it replaced. The original plan is no longer in the repo; together with
-`docs/api.md` and the code, this file is the reference.
+Keputusan yang kami buat setelah rencana awal proyek ditulis, dan apa yang berubah dari rencana itu. Yang terbaru di
+atas. Setiap entri menjelaskan apa yang diputuskan, kenapa, dan apa yang diganti. Rencana awal sudah tidak ada di
+repo. Sekarang acuannya adalah file ini, `docs/api.md`, dan kodenya.
 
-**Add an entry here whenever we make or change a decision.**
+**Tambahkan entri di sini setiap kali kita membuat atau mengubah keputusan.**
 
 ## 2026-12-02
 
-- **Old planning files and old code removed from the repo.**
-  - Removed: `docs/plan.md`, `docs/progress.md`, `docs/design/`, `reference/` (our old code) and `.devcontainer/`
-    (with it, the GitHub Codespaces section of the README).
-  - Why: the plan and progress notes were out of date, and the old code was only kept for ideas. What still
-    matters is in this file, `docs/api.md`, `docs/postman/` and the code. The database schema is
+- **Dokumentasi dan komentar kode sekarang dalam bahasa Indonesia.**
+  - Apa: semua file `.md` (`README.md`, `docs/api.md`, `docs/decisions.md`, `docs/postman/README.md`) dan semua
+    komentar di `backend/`, `docker-compose.yml`, kedua `.env.example`, `.gitignore` dan `.gitattributes`. Bahasanya
+    sederhana: kalimat pendek, dan istilah teknis yang tidak punya kata Indonesia yang umum (endpoint, token,
+    upload, database) tetap dalam bahasa Inggris.
+  - Yang tetap bahasa Inggris: kode, nama variable, nama file, string di kode (pesan error, isi email, nama test),
+    dan Postman collection. Folder `backend/prisma/migrations/` tidak diubah, karena Prisma mengecek isinya.
+  - Catatan "DRAFT, needs Davi's review" di atas `docs/api.md` dihapus, karena API-nya sudah final.
+  - Kenapa: supaya semua anggota tim mudah membacanya.
+  - Yang diganti: dokumentasi dan sebagian komentar dalam bahasa Inggris.
+
+- **File rencana lama dan kode lama dihapus dari repo.**
+  - Yang dihapus: `docs/plan.md`, `docs/progress.md`, `docs/design/`, `reference/` (kode lama kami) dan
+    `.devcontainer/` (bersama bagian GitHub Codespaces di README).
+  - Kenapa: catatan rencana dan progres sudah tidak sesuai, dan kode lama hanya disimpan untuk ide. Yang masih
+    penting ada di file ini, `docs/api.md`, `docs/postman/` dan kodenya. Skema database ada di
     `backend/prisma/schema.prisma`.
-  - They stay in the git history if we ever need them.
+  - Semuanya tetap ada di riwayat git kalau suatu saat dibutuhkan.
 
-- **The PDF watermark is darker** (the lecturer assistant's feedback).
-  - Why: the grey watermark (50% grey, 25% opacity) was too faint to notice.
-  - Now near black (`grayscale(0.1)`) at 35% opacity. Checked by rendering a full page of thesis text: the
-    watermark is clearly visible and the text underneath is still easy to read. Same text, size and angle as
-    before.
-  - Replaced: `grayscale(0.5)` at 25% opacity.
+- **Watermark PDF lebih gelap** (masukan dari asisten dosen).
+  - Kenapa: watermark abu-abu (abu-abu 50%, opacity 25%) terlalu samar sampai tidak terlihat.
+  - Sekarang hampir hitam (`grayscale(0.1)`) dengan opacity 35%. Sudah dicek dengan me-render satu halaman penuh
+    teks skripsi: watermark jelas terlihat dan teks di bawahnya tetap mudah dibaca. Teks, ukuran, dan sudutnya sama
+    seperti sebelumnya.
+  - Yang diganti: `grayscale(0.5)` dengan opacity 25%.
 
-- **The admin queue is sorted by when each submission was first sent** (the lecturer assistant's feedback).
-  - Why: the admin needs to see which submissions were sent first, and `updatedAt` changes on every edit.
-  - New column `Submission.submittedAt` (a change to the original plan's schema): set on the first submit and
-    kept on a resubmit, so a revised submission doesn't lose its place. `null` for a draft. The migration fills it
-    in for existing submissions from the first `DRAFT -> SUBMITTED` audit log entry (or `createdAt` if there is
-    none). The Submission and SubmissionSummary objects now include `submittedAt`.
-  - `GET /admin/submissions?sort=newest|oldest`, by `submittedAt`, default `newest`. Any other value is
+- **Antrean admin diurutkan menurut kapan submission pertama kali dikirim** (masukan dari asisten dosen).
+  - Kenapa: admin perlu melihat submission mana yang dikirim lebih dulu, dan `updatedAt` berubah setiap kali ada
+    edit.
+  - Kolom baru `Submission.submittedAt` (perubahan dari skema di rencana awal): diisi saat submit pertama dan tetap
+    sama saat resubmit, jadi submission yang direvisi tidak kehilangan tempatnya. Isinya `null` untuk draft.
+    Migration mengisinya untuk submission yang sudah ada, dari entri audit log `DRAFT -> SUBMITTED` yang pertama
+    (atau dari `createdAt` kalau entri itu tidak ada). Objek Submission dan SubmissionSummary sekarang punya
+    `submittedAt`.
+  - `GET /admin/submissions?sort=newest|oldest`, menurut `submittedAt`, default `newest`. Nilai lain hasilnya
     `400 VALIDATION_ERROR`.
-  - Replaced: the queue was always sorted by `updatedAt`, newest first.
+  - Yang diganti: antrean selalu diurutkan menurut `updatedAt`, yang terbaru di atas.
 
-- **Email can reach a real inbox through Gmail; Mailpit stays the default** (the lecturer assistant's feedback).
-  - Why: the lecturer assistant wanted the codes to arrive in a real inbox, not only in Mailpit.
-  - What: the email service reads three optional settings, `SMTP_USER`, `SMTP_PASS` and `SMTP_SECURE`. If
-    `SMTP_USER` is set, it logs in with it (Gmail: the project's account and an App Password, `smtp.gmail.com`,
-    port 465 with `SMTP_SECURE=true`, or 587 with `false`). If not, it sends to Mailpit without logging in, as
-    before. `docker-compose.yml` reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` and
-    `MAIL_FROM` from `.env`, with the Mailpit values as defaults. Setup steps are in `README.md`.
-  - The real password only ever goes in `.env`, which is never committed.
-  - Replaced: email always went to Mailpit.
+- **Email bisa sampai ke inbox sungguhan lewat Gmail. Default-nya tetap Mailpit** (masukan dari asisten dosen).
+  - Kenapa: asisten dosen ingin kodenya sampai ke inbox sungguhan, bukan hanya ke Mailpit.
+  - Apa: email service membaca tiga setting opsional, `SMTP_USER`, `SMTP_PASS` dan `SMTP_SECURE`. Kalau
+    `SMTP_USER` diisi, backend login dengannya (Gmail: akun proyek dan App Password, `smtp.gmail.com`, port 465
+    dengan `SMTP_SECURE=true`, atau 587 dengan `false`). Kalau tidak, backend mengirim ke Mailpit tanpa login,
+    seperti sebelumnya. `docker-compose.yml` membaca `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+    `SMTP_SECURE` dan `MAIL_FROM` dari `.env`, dengan nilai Mailpit sebagai default. Cara setup-nya ada di
+    `README.md`.
+  - Password sungguhan hanya ditulis di `.env`, yang tidak pernah di-commit.
+  - Yang diganti: email selalu dikirim ke Mailpit.
 
 ## 2026-11-26
 
-- **Every viewed thesis PDF carries a DIKE UGM watermark** (the lecturer assistant's feedback).
-  - Why: the lecturer assistant pointed out that a view-only PDF can still be taken (screenshots, saving from the
-    browser). A watermark doesn't stop that, but every copy shows where it came from, who viewed it and when.
-  - What: both view endpoints (`GET /artifacts/:id/files/:fileId/view` and
-    `GET /submissions/:id/files/:fileId/view`) stamp a copy of the PDF before sending it. Each page gets a diagonal,
-    grey, semi-transparent text with three lines: "DIKE UGM · Repository Artefak TA", the viewer's email, and the
-    date and time in WIB (e.g. "26 Nov 2026 19:04 WIB"). Same watermark for every role. The content was chosen
-    together with Devina's design.
-  - Made with `pdf-lib` 1.17.1 (pinned). The file in MinIO is never changed, so its stored SHA-256 checksum stays
-    valid. `/download` (owner and admin only) still sends the original file. Encryption in MinIO is unchanged.
-  - A stored PDF that can't be opened is never sent without a watermark: `/view` answers
+- **Setiap PDF skripsi yang dilihat diberi watermark DIKE UGM** (masukan dari asisten dosen).
+  - Kenapa: asisten dosen menunjukkan bahwa PDF yang hanya bisa dilihat tetap bisa diambil (screenshot, disimpan
+    dari browser). Watermark tidak mencegah itu, tapi setiap salinan menunjukkan dari mana asalnya, siapa yang
+    melihatnya, dan kapan.
+  - Apa: kedua endpoint view (`GET /artifacts/:id/files/:fileId/view` dan
+    `GET /submissions/:id/files/:fileId/view`) memberi watermark pada salinan PDF sebelum mengirimnya. Setiap
+    halaman dapat teks miring, abu-abu, dan agak transparan dengan tiga baris: "DIKE UGM · Repository Artefak TA",
+    email orang yang melihat, dan tanggal serta jam dalam WIB (misalnya "26 Nov 2026 19:04 WIB"). Watermark-nya
+    sama untuk setiap role. Isinya dipilih bersama desain dari Devina.
+  - Dibuat dengan `pdf-lib` 1.17.1 (versinya dikunci). File di MinIO tidak pernah diubah, jadi checksum SHA-256
+    yang disimpan tetap valid. `/download` (hanya pemilik dan admin) tetap mengirim file asli. Enkripsi di MinIO
+    tidak berubah.
+  - PDF tersimpan yang tidak bisa dibuka tidak pernah dikirim tanpa watermark: `/view` menjawab
     `422 INVALID_PDF` ("This PDF can't be shown. Ask the student to upload it again.").
-  - Replaced: `/view` sent the stored PDF as it is.
+  - Yang diganti: `/view` mengirim PDF tersimpan apa adanya.
 
-- **A thesis PDF that can't be opened is refused at submit and at replace.**
-  - Why: a `DOCUMENT` was only checked by its `.pdf` extension, so a fake, broken or password-protected PDF could
-    be submitted and then fail when someone viewed it (it can't be watermarked).
-  - At submit, and when a new PDF replaces the old one, the backend opens the PDF with `pdf-lib`. If it can't (not
-    a real PDF, damaged, password-protected, or no pages), the file is deleted from MinIO and the database, the
-    same way as an oversized file, and the answer is `400 INVALID_PDF`.
-  - 199 backend tests pass. The Postman collection passes against the Docker backend (39 requests, 70 checks); its
-    two uploads now send a small real PDF, and the admin's PDF view checks that the PDF it gets isn't the stored
-    file.
+- **PDF skripsi yang tidak bisa dibuka ditolak saat submit dan saat replace.**
+  - Kenapa: `DOCUMENT` hanya dicek dari ekstensi `.pdf`, jadi PDF palsu, rusak, atau yang dikunci password bisa
+    di-submit, lalu gagal saat ada yang melihatnya (tidak bisa diberi watermark).
+  - Saat submit, dan saat PDF baru mengganti yang lama, backend membuka PDF itu dengan `pdf-lib`. Kalau tidak bisa
+    (bukan PDF asli, rusak, dikunci password, atau tidak ada halamannya), file-nya dihapus dari MinIO dan database,
+    sama seperti file yang terlalu besar, dan jawabannya `400 INVALID_PDF`.
+  - 199 test backend lolos. Postman collection lolos terhadap backend Docker (39 request, 70 cek). Dua upload di
+    collection sekarang mengirim PDF asli yang kecil, dan cek PDF view admin memastikan PDF yang diterima bukan file
+    yang disimpan.
 
 ## 2026-11-22
 
-- **The thesis PDF is limited to 30 MB; other files keep 100 MB** (the lecturer assistant's feedback).
-  - Why: the lecturer assistant asked for a smaller limit for the thesis PDF.
-  - `DOCUMENT` (the thesis PDF): at most 30 MB (31,457,280 bytes). `DATASET`, `SOURCE_CODE` and `OTHER`: at most
-    100 MB, as before. `OTHER` stays at 100 MB because the thesis itself must always be the `DOCUMENT` file.
-  - Checked in all three places: the declared size when asking for an upload link, the real size in MinIO at
-    submit, and the real size of a new PDF when it replaces the old one. A file over its limit is deleted and the
-    answer is `413 FILE_TOO_LARGE`, with a message that names the limit ("The thesis PDF can be at most 30 MB." or
+- **PDF skripsi dibatasi 30 MB. File lain tetap 100 MB** (masukan dari asisten dosen).
+  - Kenapa: asisten dosen minta batas yang lebih kecil untuk PDF skripsi.
+  - `DOCUMENT` (PDF skripsi): paling besar 30 MB (31.457.280 byte). `DATASET`, `SOURCE_CODE` dan `OTHER`: paling
+    besar 100 MB, seperti sebelumnya. `OTHER` tetap 100 MB karena skripsinya sendiri harus selalu berupa file
+    `DOCUMENT`.
+  - Dicek di tiga tempat: ukuran yang dikirim saat minta upload link, ukuran asli di MinIO saat submit, dan ukuran
+    asli PDF baru saat mengganti yang lama. File yang melewati batas dihapus dan jawabannya `413 FILE_TOO_LARGE`,
+    dengan pesan yang menyebut batasnya ("The thesis PDF can be at most 30 MB." atau
     "A DATASET file can be at most 100 MB.").
-  - 196 backend tests pass, including a 31 MB PDF that is refused and a 31 MB dataset that is accepted. The Postman
-    collection passes against the Docker backend (39 requests, 69 checks).
-  - Replaced: one limit of 100 MB for every file.
+  - 196 test backend lolos, termasuk PDF 31 MB yang ditolak dan dataset 31 MB yang diterima. Postman collection
+    lolos terhadap backend Docker (39 request, 69 cek).
+  - Yang diganti: satu batas 100 MB untuk semua file.
 
 ## 2026-11-19
 
-- **Stored files are encrypted in MinIO (SSE-S3, AES-256), and the website still works** (the lecturer assistant's
-  review).
-  - What was turned on: MinIO's built-in static key (`MINIO_KMS_SECRET_KEY` in `.env`), and default encryption on
-    the bucket, which the backend sets every time it starts. MinIO encrypts each file as it's stored and decrypts
-    it when it's read, so the backend and the browser never handle the key.
-  - Does everything still work? Yes. All 193 backend tests pass, with a new one showing that a file uploaded
-    through a presigned link (with no extra headers) is stored as `AES256`. The full Postman collection passes
-    against the Docker stack (36 requests, 64 checks): presigned upload (MinIO answers
-    `x-amz-server-side-encryption: AES256`), submit (the real size and the SHA-256 of the real content), replacing
-    the PDF, and the PDF view endpoint. No other code had to change.
-  - Limits:
-    - The static key is for local/demo only. It sits in `.env` next to the data, and the example key in
-      `.env.example` is public. A real deployment would use a key server (KMS, e.g. MinIO KES with Vault or a
-      cloud KMS) that keeps and rotates the keys.
-    - It protects files at rest (the disk or a copied volume), not anyone who can log in and view a PDF.
-    - Traffic is still plain HTTP on our laptops. HTTPS would be added at deployment.
-    - Changing or losing the key makes the stored files unreadable. Files stored before encryption was turned on
-      stay unencrypted. The demo files are uploaded again at every start, so they are encrypted.
-  - Replaced: files stored in plain form.
-- **A revision replaces the thesis PDF, and a resubmit needs a change note** (the lecturer assistant's review).
-  - While `NEED_REVISION`, the student adds and uploads a new PDF as usual, then
-    `POST /submissions/:id/files/:fileId/replace` swaps it in: the old file is deleted from MinIO, and a new audit
-    action `FILE_REPLACED` keeps both file names and checksums. Replacing is optional.
-  - Resubmitting from `NEED_REVISION` needs a `changeNote` (1–1000 characters). It is saved on the submission and
-    in that resubmit's `STATUS_CHANGE` audit entry, so the admin sees what changed.
-  - A submission may have only one `DOCUMENT` when it's submitted; a second PDF answers `400` ("replace the old one").
-  - Schema change from the original plan: `Submission.changeNote` (nullable), migration `add_change_note`.
-  - Why: the revision is about the thesis itself, and the admin should see which file changed and why.
-  - Replaced: "at least one `DOCUMENT`", and resubmitting with no explanation. Metadata editing is unchanged.
-- **No anonymous visitors; files are view-only** (the lecturer assistant's review).
-  - Every repository endpoint (`/artifacts`) needs a login, any role; no token answers `401`. Any logged-in user
-    sees every `VERIFIED` artifact except `PRIVATE` ones, which stay for the owner and `ADMIN`. `PUBLIC` and
-    `INTERNAL` now mean the same; the enum keeps both, so no migration.
-  - Other users can only *view* the thesis PDF: `GET /artifacts/:id/files/:fileId/view`. The backend streams it
-    from MinIO with `Content-Disposition: inline` and `Cache-Control: no-store`, so there is no link to share.
-    Datasets and source code are only for the owner and `ADMIN`.
-  - The owner and `ADMIN` view the PDF through `GET /submissions/:id/files/:fileId/view` and download any file
-    through `GET /submissions/:id/files/:fileId/download`; both are streamed by the backend too.
-  - The frontend shows the PDF with react-pdf and no download button (Davi).
-  - Why: theses shouldn't be readable by anyone without an account, or copied around through download links.
-  - Replaced: visitors browsing the repository, `INTERNAL` meaning "visitors see it but can't download it", the
-    `canDownload` and `downloadBlockedReason` fields, and all 10-minute presigned download links (upload links stay).
-    A determined user can still save what their browser shows; view-only only removes the easy ways.
+- **File yang disimpan dienkripsi di MinIO (SSE-S3, AES-256), dan website tetap jalan** (review dari asisten
+  dosen).
+  - Yang dinyalakan: static key bawaan MinIO (`MINIO_KMS_SECRET_KEY` di `.env`), dan enkripsi default di bucket,
+    yang diatur backend setiap kali start. MinIO mengenkripsi setiap file saat disimpan dan mendekripsinya saat
+    dibaca, jadi backend dan browser tidak pernah memegang key-nya.
+  - Apakah semuanya masih jalan? Ya. Semua 193 test backend lolos, dengan satu test baru yang menunjukkan bahwa file
+    yang di-upload lewat presigned link (tanpa header tambahan) disimpan sebagai `AES256`. Seluruh Postman
+    collection lolos terhadap stack Docker (36 request, 64 cek): presigned upload (MinIO menjawab
+    `x-amz-server-side-encryption: AES256`), submit (ukuran asli dan SHA-256 dari isi asli), mengganti PDF, dan
+    endpoint PDF view. Tidak ada kode lain yang perlu diubah.
+  - Batasannya:
+    - Static key ini hanya untuk lokal/demo. Key-nya ada di `.env`, di sebelah datanya, dan contoh key di
+      `.env.example` bersifat publik. Deployment sungguhan akan memakai key server (KMS, misalnya MinIO KES dengan
+      Vault atau KMS dari cloud) yang menyimpan dan mengganti key secara berkala.
+    - Enkripsi ini melindungi file yang tersimpan (di disk atau volume yang disalin), bukan dari orang yang bisa
+      login dan melihat PDF.
+    - Lalu lintas data di laptop kami masih HTTP biasa. HTTPS akan ditambahkan saat deployment.
+    - Kalau key diganti atau hilang, file yang tersimpan tidak bisa dibaca. File yang disimpan sebelum enkripsi
+      dinyalakan tetap tidak terenkripsi. File demo di-upload ulang setiap start, jadi file demo terenkripsi.
+  - Yang diganti: file disimpan tanpa enkripsi.
+- **Revisi mengganti PDF skripsi, dan resubmit butuh catatan perubahan** (review dari asisten dosen).
+  - Saat `NEED_REVISION`, mahasiswa menambah dan meng-upload PDF baru seperti biasa, lalu
+    `POST /submissions/:id/files/:fileId/replace` memasangnya: file lama dihapus dari MinIO, dan audit action baru
+    `FILE_REPLACED` menyimpan nama file dan checksum keduanya. Mengganti file itu opsional.
+  - Resubmit dari `NEED_REVISION` butuh `changeNote` (1–1000 karakter). Catatan ini disimpan di submission dan di
+    entri audit `STATUS_CHANGE` milik resubmit itu, jadi admin bisa melihat apa yang berubah.
+  - Submission hanya boleh punya satu `DOCUMENT` saat di-submit. PDF kedua dijawab `400` ("replace the old one").
+  - Perubahan skema dari rencana awal: `Submission.changeNote` (boleh kosong), migration `add_change_note`.
+  - Kenapa: revisinya tentang skripsi itu sendiri, dan admin harus bisa melihat file mana yang berubah dan kenapa.
+  - Yang diganti: "minimal satu `DOCUMENT`", dan resubmit tanpa penjelasan. Edit metadata tidak berubah.
+- **Tidak ada pengunjung tanpa login. File hanya bisa dilihat** (review dari asisten dosen).
+  - Setiap endpoint repository (`/artifacts`) butuh login, role apa pun. Tanpa token jawabannya `401`. Setiap user
+    yang login melihat semua artefak `VERIFIED` kecuali yang `PRIVATE`, yang hanya untuk pemilik dan `ADMIN`.
+    `PUBLIC` dan `INTERNAL` sekarang artinya sama. Enum-nya tetap punya keduanya, jadi tidak perlu migration.
+  - User lain hanya bisa *melihat* PDF skripsi: `GET /artifacts/:id/files/:fileId/view`. Backend mengirimnya
+    langsung dari MinIO dengan `Content-Disposition: inline` dan `Cache-Control: no-store`, jadi tidak ada link yang
+    bisa dibagikan. Dataset dan source code hanya untuk pemilik dan `ADMIN`.
+  - Pemilik dan `ADMIN` melihat PDF lewat `GET /submissions/:id/files/:fileId/view` dan men-download file apa pun
+    lewat `GET /submissions/:id/files/:fileId/download`. Keduanya juga dikirim langsung oleh backend.
+  - Frontend menampilkan PDF dengan react-pdf, tanpa tombol download (Davi).
+  - Kenapa: skripsi tidak boleh bisa dibaca orang tanpa akun, atau disebar lewat link download.
+  - Yang diganti: pengunjung bisa melihat-lihat repository, `INTERNAL` yang artinya "pengunjung bisa melihat tapi
+    tidak bisa download", field `canDownload` dan `downloadBlockedReason`, dan semua presigned download link
+    10 menit (upload link tetap ada). User yang benar-benar mau tetap bisa menyimpan apa yang tampil di browser-nya.
+    View-only hanya menghilangkan cara yang mudah.
 
 ## 2026-11-03
 
-- **The check history shows only checks of codes that exist.** A wrong code isn't logged.
-  - Why: every audit log entry needs a submission, and a wrong code has none. Logging it would need a new table.
-  - Replaced: nothing; this settles open question 11 in `docs/api.md`. The demo seed now adds 3 checks by Sari,
-    so her faculty dashboard history isn't empty.
-- **Password reset uses a 6-digit emailed code, not a link.**
-  - Why: it reuses the registration code: the same `EmailVerification` table, expiry (15 minutes), 5 tries and
-    60-second wait. That means no migration, and Davi's page works like the registration code page.
-  - Replaced: the reset link with a token in the `docs/api.md` draft, and the "one more small table for reset
-    tokens" in the original plan, which was never needed (open question 12 in `docs/api.md`).
-- **The seed runs on every Docker start.** The backend container runs the migration, then the seed, then the server.
-  - Why: `docker compose up` alone gives a working demo, with the test users and demo data.
-  - Replaced: running `npx prisma db seed` by hand. Each start resets the demo submissions (other data stays).
-- **Upload and download links are signed for `MINIO_PUBLIC_URL`.**
-  - Why: inside Docker the backend reaches MinIO at `minio:9000`, but the browser needs `localhost:9000`, and the
-    address is part of the signature.
-  - Replaced: signing with the backend's own MinIO address (open question 16).
-- **The backend runs in Docker Compose already**, in week 9.
-  - Why: one command starts everything, so teammates don't have to install Node and run the backend themselves.
-  - Replaced: the plan's week 15 ("Whole stack in one docker compose").
-- **The revoke reason is kept in the `CODE_REVOKED` audit log entry** (`details.reason`), not in a column.
-  - Why: no schema change, and the audit entry already says who revoked it and when.
-  - Replaced: nothing; the plan's `ConfirmationCode` has `revokedAt` and `revokedById` but no place for a reason.
-- **The owner and `ADMIN` can download a submission's files in any state**, through
-  `GET /submissions/:id/files/:fileId/download`. The public repository shows and downloads only `VERIFIED` ones,
-  following the access policy.
-  - Why: the admin has to read the thesis before verifying it.
-  - Replaced: the plan's "Only `VERIFIED` artifacts can be downloaded, whatever the policy", which now applies to the
-    public repository only (open question 2).
-- **Keep it simple** (rule in `CLAUDE.md`): handle only errors a user could hit in the demo, test the main path and
-  the important 401/403 cases, skip race conditions, rate limits and rare input problems, and add no features or
-  endpoints without asking.
-  - Why: this is a one-semester class project for a demo, not a production system.
-  - Replaced: no limit on scope; the auth work before this rule also fixed rare input and race problems.
+- **Riwayat pengecekan hanya menampilkan cek untuk kode yang ada.** Kode yang salah tidak dicatat.
+  - Kenapa: setiap entri audit log butuh submission, dan kode yang salah tidak punya submission. Untuk mencatatnya
+    butuh tabel baru.
+  - Yang diganti: tidak ada. Ini menjawab pertanyaan terbuka 11 di `docs/api.md`. Seed demo sekarang menambah 3 cek oleh
+    Sari, jadi riwayat di dashboard fakultasnya tidak kosong.
+- **Reset password memakai kode 6 digit lewat email, bukan link.**
+  - Kenapa: memakai ulang kode registrasi: tabel `EmailVerification` yang sama, masa berlaku (15 menit), 5 kali
+    percobaan, dan waktu tunggu 60 detik. Jadi tidak perlu migration, dan halaman buatan Davi bekerja seperti
+    halaman kode registrasi.
+  - Yang diganti: link reset dengan token di draft `docs/api.md`, dan "satu tabel kecil lagi untuk token reset" di
+    rencana awal, yang ternyata tidak pernah dibutuhkan (pertanyaan terbuka 12 di `docs/api.md`).
+- **Seed dijalankan setiap Docker start.** Container backend menjalankan migration, lalu seed, lalu server.
+  - Kenapa: `docker compose up` saja sudah memberi demo yang jalan, dengan test user dan data demo.
+  - Yang diganti: menjalankan `npx prisma db seed` secara manual. Setiap start mengembalikan submission demo ke awal
+    (data lain tetap ada).
+- **Upload link dan download link ditandatangani untuk `MINIO_PUBLIC_URL`.**
+  - Kenapa: di dalam Docker, backend menghubungi MinIO di `minio:9000`, tapi browser butuh `localhost:9000`, dan
+    alamat itu termasuk bagian dari tanda tangan link.
+  - Yang diganti: menandatangani dengan alamat MinIO milik backend sendiri (pertanyaan terbuka 16).
+- **Backend sudah jalan di Docker Compose**, di minggu 9.
+  - Kenapa: satu perintah menyalakan semuanya, jadi anggota tim tidak perlu install Node dan menjalankan backend
+    sendiri.
+  - Yang diganti: rencana di minggu 15 ("Whole stack in one docker compose").
+- **Alasan revoke disimpan di entri audit log `CODE_REVOKED`** (`details.reason`), bukan di kolom.
+  - Kenapa: tidak perlu mengubah skema, dan entri audit sudah mencatat siapa yang me-revoke dan kapan.
+  - Yang diganti: tidak ada. `ConfirmationCode` di rencana punya `revokedAt` dan `revokedById`, tapi tidak punya
+    tempat untuk alasan.
+- **Pemilik dan `ADMIN` bisa men-download file submission di status apa pun**, lewat
+  `GET /submissions/:id/files/:fileId/download`. Repository publik hanya menampilkan dan men-download yang
+  `VERIFIED`, sesuai access policy.
+  - Kenapa: admin harus membaca skripsinya sebelum memverifikasi.
+  - Yang diganti: aturan di rencana "Only `VERIFIED` artifacts can be downloaded, whatever the policy", yang
+    sekarang hanya berlaku untuk repository publik (pertanyaan terbuka 2).
+- **Buat sederhana** (aturan di `CLAUDE.md`): tangani hanya error yang bisa dialami user saat demo, test alur utama
+  dan kasus 401/403 yang penting, lewati race condition, rate limit dan input aneh yang jarang, dan jangan tambah
+  fitur atau endpoint tanpa bertanya dulu.
+  - Kenapa: ini proyek kelas satu semester untuk demo, bukan sistem production.
+  - Yang diganti: tidak ada batasan cakupan. Pekerjaan auth sebelum aturan ini juga memperbaiki input aneh dan race
+    condition yang jarang.
 
 ## 2026-11-01
 
-- **Registration in two steps:** `POST /auth/register` takes only the email and sends a 6-digit code;
-  `POST /auth/verify-email` takes the code plus a chosen password and activates the account.
-  - Why: no password is stored, and no login is possible, until the student proves they own the mailbox.
-  - Replaced: nothing; the plan had no registration (the old frontend had two fixed accounts). The schema gained the
-    `EmailVerification` table and `User.emailVerifiedAt`, and `passwordHash` became optional.
-- **Campus email only:** students register with an `@mail.ugm.ac.id` address and are always `STUDENT`. Name, NIM and
-  programme are filled in after the first login, before uploading (`PUT /auth/me/profile`). The profile locks once a
-  submission leaves `DRAFT`; after that only an admin can change it.
-  - Why: a UGM-only system, and the student's details on a verified thesis shouldn't change silently.
-  - Replaced: the plan's schema, where `name` was required; it is now optional until the profile is filled in.
-- **Test users use the contract's UUIDs** (Maya, Rizky, Sari in `backend/prisma/seed.js`).
-  - Why: the frontend's fake login and the real backend then point at the same users.
-  - Replaced: the `fake-*` ids in the frontend's `session.ts` (Davi to update).
-- **Roles swapped:** Arya owns `backend/`, Davi owns `frontend/`.
-  - Why: a team decision in week 9.
-  - Replaced: the split in the original plan (Davi backend, Arya frontend). The mock API work stopped; its plan is on
-    branch `feat/mock-api` for Davi.
+- **Registrasi dalam dua langkah:** `POST /auth/register` hanya menerima email dan mengirim kode 6 digit.
+  `POST /auth/verify-email` menerima kode itu dan password pilihan mahasiswa, lalu mengaktifkan akun.
+  - Kenapa: tidak ada password yang disimpan, dan tidak bisa login, sampai mahasiswa membuktikan bahwa dia pemilik
+    email itu.
+  - Yang diganti: tidak ada. Rencana tidak punya registrasi (frontend lama punya dua akun tetap). Skema mendapat
+    tabel `EmailVerification` dan `User.emailVerifiedAt`, dan `passwordHash` menjadi opsional.
+- **Hanya email kampus:** mahasiswa daftar dengan alamat `@mail.ugm.ac.id` dan selalu `STUDENT`. Nama, NIM dan
+  program studi diisi setelah login pertama, sebelum upload (`PUT /auth/me/profile`). Profil terkunci begitu ada
+  submission yang keluar dari `DRAFT`. Setelah itu hanya admin yang bisa mengubahnya.
+  - Kenapa: sistem ini hanya untuk UGM, dan data mahasiswa di skripsi yang sudah terverifikasi tidak boleh berubah
+    diam-diam.
+  - Yang diganti: skema di rencana, di mana `name` wajib. Sekarang `name` opsional sampai profil diisi.
+- **Test user memakai UUID dari kontrak API** (Maya, Rizky, Sari di `backend/prisma/seed.js`).
+  - Kenapa: dengan begitu login palsu di frontend dan backend sungguhan menunjuk ke user yang sama.
+  - Yang diganti: id `fake-*` di `session.ts` milik frontend (akan di-update oleh Davi).
+- **Pembagian tugas ditukar:** Arya memegang `backend/`, Davi memegang `frontend/`.
+  - Kenapa: keputusan tim di minggu 9.
+  - Yang diganti: pembagian di rencana awal (Davi backend, Arya frontend). Pekerjaan mock API berhenti. Rencananya
+    ada di branch `feat/mock-api` untuk Davi.
 
 ## 2026-10-30
 
-- **Endpoint names changed from the plan's pages checklist** (open questions 7–10 in `docs/api.md`):
-  `POST /submissions/:id/complete` became `/submit` (also used to resubmit); sending back for revision is its own
-  `PATCH /submissions/:id/request-revision`; downloads are per file, `/artifacts/:id/files/:fileId/download`.
-  - Why: a submission can have several files, and verify and revision are different actions.
-  - Replaced: the endpoint names in the plan's pages checklist.
-- **Prisma 5 pinned at 5.22.0.**
-  - Why: the old backend uses Prisma 5, and an upgrade mid-semester could break migrations on someone's laptop.
-  - Replaced: nothing; this pins the plan's "Prisma 5, don't upgrade mid-semester" to an exact version.
-- **No 401 page.** A logged-out user is sent to `/login?from=<page>` and back after login.
-  - Why: the redirect does the same job.
-  - Replaced: the 401 page in the plan's pages checklist.
-- **All styling in one theme**, `frontend/src/index.css`, following the look of our old frontend until the Figma
-  PNGs exist (rule in `CLAUDE.md`).
-  - Why: when the design arrives, only one file changes.
-  - Replaced: building pages straight from Figma PNGs, which weren't ready.
+- **Nama endpoint diubah dari daftar halaman di rencana** (pertanyaan terbuka 7–10 di `docs/api.md`):
+  `POST /submissions/:id/complete` menjadi `/submit` (juga dipakai untuk resubmit). Mengembalikan untuk revisi punya
+  endpoint sendiri, `PATCH /submissions/:id/request-revision`. Download dilakukan per file,
+  `/artifacts/:id/files/:fileId/download`.
+  - Kenapa: satu submission bisa punya beberapa file, dan verifikasi dan revisi adalah aksi yang berbeda.
+  - Yang diganti: nama endpoint di daftar halaman rencana.
+- **Prisma 5 dikunci di versi 5.22.0.**
+  - Kenapa: backend lama memakai Prisma 5, dan upgrade di tengah semester bisa merusak migration di laptop salah
+    satu anggota.
+  - Yang diganti: tidak ada. Ini mengunci aturan di rencana "Prisma 5, don't upgrade mid-semester" ke satu versi
+    yang pasti.
+- **Tidak ada halaman 401.** User yang belum login diarahkan ke `/login?from=<page>`, lalu kembali setelah login.
+  - Kenapa: redirect itu sudah melakukan hal yang sama.
+  - Yang diganti: halaman 401 di daftar halaman rencana.
+- **Semua styling di satu theme**, `frontend/src/index.css`, mengikuti tampilan frontend lama sampai PNG dari
+  Figma siap (aturan di `CLAUDE.md`).
+  - Kenapa: saat desainnya datang, hanya satu file yang berubah.
+  - Yang diganti: membuat halaman langsung dari PNG Figma, yang belum siap.

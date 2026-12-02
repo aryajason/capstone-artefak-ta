@@ -2,8 +2,8 @@ const bcrypt = require("bcryptjs");
 
 const ROUNDS = 10;
 
-// Dipakai sebagai pembanding saat email tidak punya password, supaya waktu login sama dengan pengecekan
-// sungguhan. Kalau tidak, jawaban yang terlalu cepat akan membocorkan bahwa email itu tidak punya akun.
+// Dipakai untuk dibandingkan saat email tidak punya password, supaya login butuh waktu yang sama seperti
+// pengecekan sungguhan. Kalau tidak, jawaban yang terlalu cepat membocorkan bahwa email itu tidak punya akun.
 const DUMMY_HASH = bcrypt.hashSync("no-account-has-this-password", ROUNDS);
 
 function hashPassword(plain) {

@@ -4,8 +4,8 @@ const assert = require("node:assert/strict");
 const { PutObjectCommand, GetBucketEncryptionCommand, HeadObjectCommand } = require("@aws-sdk/client-s3");
 require("./helpers");
 
-// Di dalam Docker backend mengakses MinIO di minio:9000, tetapi browser memakai localhost:9000.
-// 127.0.0.1 di sini mewakili alamat browser: berbeda dari MINIO_ENDPOINT, tetapi MinIO-nya sama.
+// Di dalam Docker, backend mengakses MinIO di minio:9000, tapi browser memakai localhost:9000.
+// 127.0.0.1 di sini mewakili alamat browser. Alamatnya beda dari MINIO_ENDPOINT, tapi MinIO-nya sama.
 process.env.MINIO_PUBLIC_URL = "http://127.0.0.1:9000";
 const storage = require("../src/services/storage");
 
