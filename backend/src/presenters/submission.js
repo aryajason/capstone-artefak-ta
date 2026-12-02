@@ -36,6 +36,7 @@ function toSubmission(submission) {
     confirmationCode: code
       ? { code: code.code, status: code.status, createdAt: code.createdAt, revokedAt: code.revokedAt }
       : null,
+    submittedAt: submission.submittedAt,
     createdAt: submission.createdAt,
     updatedAt: submission.updatedAt,
   };
@@ -50,6 +51,7 @@ function toSubmissionSummary(submission) {
     status: submission.status,
     accessPolicy: submission.accessPolicy,
     fileCount: submission._count.files,
+    submittedAt: submission.submittedAt,
     createdAt: submission.createdAt,
     updatedAt: submission.updatedAt,
   };

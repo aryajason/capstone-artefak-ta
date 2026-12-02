@@ -7,6 +7,16 @@ we decided, why, and what it replaced. Where this file and `docs/plan.md` disagr
 
 ## 2026-12-02
 
+- **The admin queue is sorted by when each submission was first sent** (the lecturer assistant's feedback).
+  - Why: the admin needs to see which submissions were sent first, and `updatedAt` changes on every edit.
+  - New column `Submission.submittedAt` (a change to the schema in `docs/plan.md`): set on the first submit and
+    kept on a resubmit, so a revised submission doesn't lose its place. `null` for a draft. The migration fills it
+    in for existing submissions from the first `DRAFT -> SUBMITTED` audit log entry (or `createdAt` if there is
+    none). The Submission and SubmissionSummary objects now include `submittedAt`.
+  - `GET /admin/submissions?sort=newest|oldest`, by `submittedAt`, default `newest`. Any other value is
+    `400 VALIDATION_ERROR`.
+  - Replaced: the queue was always sorted by `updatedAt`, newest first.
+
 - **Email can reach a real inbox through Gmail; Mailpit stays the default** (the lecturer assistant's feedback).
   - Why: the lecturer assistant wanted the codes to arrive in a real inbox, not only in Mailpit.
   - What: the email service reads three optional settings, `SMTP_USER`, `SMTP_PASS` and `SMTP_SECURE`. If

@@ -338,12 +338,14 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
 
   // Detail file yang sebenarnya (dan change note) disimpan bersamaan dengan status baru.
+  // submittedAt hanya diisi pada submit pertama, supaya resubmit tidak memindahkannya ke belakang antrean.
   const updated = await changeStatus(
     req,
     submission,
     "SUBMITTED",
     {
       ...(changeNote && { changeNote }),
+      ...(!submission.submittedAt && { submittedAt: new Date() }),
       files: {
         update: files.map((file, i) => ({
           where: { id: file.id },

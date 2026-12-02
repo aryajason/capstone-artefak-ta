@@ -733,7 +733,9 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"the new submission is in the queue\", () => pm.expect(body.items.map((item) => item.id)).to.include(pm.collectionVariables.get(\"submissionId\")));"
+                  "pm.test(\"the new submission is in the queue\", () => pm.expect(body.items.map((item) => item.id)).to.include(pm.collectionVariables.get(\"submissionId\")));",
+                  "pm.test(\"the new submission has a submit time\", () => pm.expect(body.items.find((item) => item.id === pm.collectionVariables.get(\"submissionId\")).submittedAt).to.be.a(\"string\"));",
+                  "pm.test(\"sent first is at the top (sort=oldest)\", () => { const times = body.items.map((item) => item.submittedAt); pm.expect(times).to.eql([...times].sort()); });"
                 ]
               }
             }
@@ -751,7 +753,7 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/admin/submissions?status=SUBMITTED&q=Postman"
+            "url": "{{baseUrl}}/admin/submissions?status=SUBMITTED&q=Postman&sort=oldest"
           }
         },
         {

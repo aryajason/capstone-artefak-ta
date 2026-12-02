@@ -54,6 +54,7 @@ max 100) and answer:
 ```
 
 Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, or `createdAt` for audit logs).
+The admin queue is sorted by `submittedAt` instead (see `GET /admin/submissions`).
 
 **Errors.** Every error has the same shape. `code` is for the frontend's logic and `message` is for people.
 `details` names the fields that are wrong (validation errors only, otherwise `null`).
@@ -275,6 +276,8 @@ worked out by the backend: always `true` for non-students; for students, `true` 
 
 **Submission.** The full record, as the owner or an admin sees it. `confirmationCode` is `null` until the
 submission is verified. `changeNote` is `null` until the student resubmits after a revision request.
+`submittedAt` is when the student first sent it for review; it is `null` for a draft and stays the same on a
+resubmit. `SubmissionSummary` has it too.
 
 ```json
 {
@@ -312,6 +315,7 @@ submission is verified. `changeNote` is `null` until the student resubmits after
     "createdAt": "2026-09-20T02:15:44.000Z",
     "revokedAt": null
   },
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-20T02:15:44.000Z"
 }
@@ -327,6 +331,7 @@ submission is verified. `changeNote` is `null` until the student resubmits after
   "status": "SUBMITTED",
   "accessPolicy": "PUBLIC",
   "fileCount": 2,
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:32:00.000Z"
 }
@@ -654,6 +659,7 @@ Response `200 OK`:
       "status": "NEED_REVISION",
       "accessPolicy": "INTERNAL",
       "fileCount": 1,
+      "submittedAt": "2026-08-22T03:40:00.000Z",
       "createdAt": "2026-08-21T03:40:00.000Z",
       "updatedAt": "2026-08-25T09:12:30.000Z"
     }
@@ -706,6 +712,7 @@ Response `201 Created`: the new Submission.
   },
   "files": [],
   "confirmationCode": null,
+  "submittedAt": null,
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:05:02.000Z"
 }
@@ -753,6 +760,7 @@ Response `200 OK`: the Submission. This example is a student's submission that w
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-25T09:12:30.000Z"
 }
@@ -811,6 +819,7 @@ Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`)
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-26T01:03:12.000Z"
 }
@@ -947,7 +956,8 @@ Sends the submission for review. The backend:
 3. Checks every file is really in MinIO and under its size limit: 30 MB for the PDF, 100 MB for other files (an
    oversized file is deleted).
 4. Checks the thesis PDF can be opened (if not, it is deleted and the answer is `400 INVALID_PDF`).
-5. Saves each file's real size and SHA-256 checksum, and the `changeNote`.
+5. Saves each file's real size and SHA-256 checksum, and the `changeNote`. On the first submit it also sets
+   `submittedAt`; a resubmit keeps it.
 6. Changes the state to `SUBMITTED` and writes the audit log entry (with `details.changeNote` on a resubmit).
 
 Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`. The first time, with no body. After a
@@ -1001,6 +1011,7 @@ Response `200 OK`: the updated Submission.
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:32:00.000Z"
 }
@@ -1066,8 +1077,10 @@ Errors: `401`, `403`.
 Paged. Drafts are never shown (the student hasn't sent them yet). Optional filters:
 - `status`: `SUBMITTED`, `NEED_REVISION`, `VERIFIED` or `REVOKED`
 - `q`: searches the title, the student's name and the NIM
+- `sort`: by `submittedAt` (when the student first sent it): `newest` (the default) or `oldest` (sent first, at
+  the top)
 
-Request: `GET /admin/submissions?status=SUBMITTED&page=1&pageSize=20`
+Request: `GET /admin/submissions?status=SUBMITTED&sort=oldest&page=1&pageSize=20`
 
 Response `200 OK`:
 
@@ -1086,6 +1099,7 @@ Response `200 OK`:
         "name": "Maya Chen",
         "studentNumber": "22/498765/PA/21456"
       },
+      "submittedAt": "2026-09-18T07:32:00.000Z",
       "createdAt": "2026-09-18T07:05:02.000Z",
       "updatedAt": "2026-09-18T07:32:00.000Z"
     }
@@ -1096,7 +1110,7 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (unknown status, bad page numbers), `401`, `403`.
+Errors: `400 VALIDATION_ERROR` (unknown status or sort, bad page numbers), `401`, `403`.
 
 To open one submission, the admin uses `GET /submissions/:id`.
 
@@ -1184,6 +1198,7 @@ Response `200 OK`:
       "createdAt": "2026-09-20T02:15:44.000Z",
       "revokedAt": null
     },
+    "submittedAt": "2026-09-18T07:32:00.000Z",
     "createdAt": "2026-09-18T07:05:02.000Z",
     "updatedAt": "2026-09-20T02:15:44.000Z"
   },
@@ -1245,6 +1260,7 @@ Response `200 OK`: the updated Submission.
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-25T09:12:30.000Z"
 }
