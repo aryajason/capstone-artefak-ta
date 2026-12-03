@@ -29,8 +29,6 @@ const addSubmission = (student, status) =>
 beforeEach(resetDb);
 after(() => prisma.$disconnect());
 
-// Student: PUT /auth/me/profile
-
 test("fills in the profile and answers 200 with profileComplete true", async () => {
   const student = await createUser(EMPTY_PROFILE);
 
@@ -232,8 +230,6 @@ test("{ role: 'ADMIN', email: 'x@y.z' } in the body is ignored", async () => {
   assert.equal(saved.role, "STUDENT");
   assert.equal(saved.email, student.email);
 });
-
-// Admin: PATCH /admin/users/:id/profile
 
 test("an admin can correct a locked student's profile", async () => {
   const admin = await createUser({ role: "ADMIN" });

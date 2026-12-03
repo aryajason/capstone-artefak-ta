@@ -17,8 +17,8 @@ function readUserId(req) {
   }
 }
 
-// Loads the user from the database on each request, so a deleted user or a changed role takes
-// effect immediately. Sets req.user.
+// User diambil dari database di setiap request. Jadi kalau user dihapus atau role-nya diganti, langsung
+// berlaku. Hasilnya disimpan di req.user.
 async function requireAuth(req, res, next) {
   const user = await prisma.user.findUnique({ where: { id: readUserId(req) } });
   if (!user) throw unauthenticated();
@@ -26,18 +26,7 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-// For public routes. No token: a visitor, and req.user is null. A token that is sent must be valid,
-// so the frontend learns that it has expired.
-async function optionalAuth(req, res, next) {
-  if (!req.headers.authorization) {
-    req.user = null;
-    next();
-    return;
-  }
-  await requireAuth(req, res, next);
-}
-
-// Use after requireAuth.
+// Pakai setelah requireAuth.
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
@@ -47,7 +36,7 @@ function requireRole(...roles) {
   };
 }
 
-// Use after requireAuth.
+// Pakai setelah requireAuth.
 function requireCompleteProfile(req, res, next) {
   if (!toUser(req.user).profileComplete) {
     throw new AppError(403, "PROFILE_INCOMPLETE", "Please fill in your profile first.");
@@ -55,4 +44,4 @@ function requireCompleteProfile(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth, optionalAuth, requireRole, requireCompleteProfile };
+module.exports = { requireAuth, requireRole, requireCompleteProfile };

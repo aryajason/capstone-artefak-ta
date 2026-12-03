@@ -11,7 +11,7 @@ const { signToken } = require("../src/services/token");
 
 const me = (token) => request(app).get("/auth/me").set("Authorization", `Bearer ${token}`);
 
-// No real role-limited route exists yet, so these small routes stand in for them.
+// Rute kecil ini menggantikan rute asli, supaya middleware bisa diuji sendiri.
 const roleApp = express();
 roleApp.get("/admin-only", requireAuth, requireRole("ADMIN"), (req, res) => res.json({ ok: true }));
 roleApp.get("/two-roles", requireAuth, requireRole("ADMIN", "FACULTY_ADMIN"), (req, res) => res.json({ ok: true }));
@@ -118,7 +118,7 @@ test("requireRole gives 403 FORBIDDEN to the wrong role", async () => {
 
 test("a role change takes effect on the next request", async () => {
   const user = await createUser();
-  const { token } = signToken(user); // says STUDENT
+  const { token } = signToken(user); // isinya STUDENT
   await prisma.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
 
   const res = await request(roleApp).get("/admin-only").set("Authorization", `Bearer ${token}`);

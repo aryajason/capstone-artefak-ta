@@ -1,11 +1,10 @@
 const { AppError } = require("../lib/errors");
 
-// Reached when no route matched.
 function notFound(req, res, next) {
   next(new AppError(404, "NOT_FOUND", "This page doesn't exist."));
 }
 
-// Every error ends up here, so they all have the same shape.
+// Semua error berakhir di sini, supaya bentuknya selalu sama.
 function errorHandler(err, req, res, next) {
   if (err instanceof AppError) {
     return res.status(err.status).json({
@@ -13,7 +12,7 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  // Express itself rejected the request, e.g. broken JSON in the body or a badly encoded address.
+  // Express sendiri yang menolak request, misalnya JSON di body rusak atau alamat yang encoding-nya salah.
   if (err.status >= 400 && err.status < 500) {
     return res.status(400).json({
       error: { code: "VALIDATION_ERROR", message: "The request couldn't be read.", details: null },

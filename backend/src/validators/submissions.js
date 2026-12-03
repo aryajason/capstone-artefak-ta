@@ -1,13 +1,15 @@
 const { AppError } = require("../lib/errors");
 const { failIfAny } = require("./auth");
 
+const MAX_PDF_BYTES = 31457280; // 30 MB
 const MAX_FILE_BYTES = 104857600; // 100 MB
 const ACCESS_POLICIES = ["PUBLIC", "INTERNAL", "PRIVATE"];
 const STATUSES = ["DRAFT", "SUBMITTED", "NEED_REVISION", "VERIFIED", "REVOKED"];
 const QUEUE_STATUSES = STATUSES.filter((status) => status !== "DRAFT");
 const ARTIFACT_SORTS = ["newest", "title"];
-const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "CODE_REVOKED", "CODE_CHECKED"];
-// Checked by extension, because browsers report file types inconsistently.
+const QUEUE_SORTS = ["newest", "oldest"];
+const AUDIT_ACTIONS = ["STATUS_CHANGE", "METADATA_EDIT", "FILE_REPLACED", "CODE_REVOKED", "CODE_CHECKED"];
+// Dicek berdasarkan ekstensi, karena browser melaporkan tipe file secara tidak konsisten.
 const ALLOWED_EXTENSIONS = {
   DOCUMENT: [".pdf"],
   DATASET: [".csv", ".json", ".xlsx", ".zip"],
@@ -19,7 +21,7 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-// The metadata fields. With partial, a field that wasn't sent is left out instead of being required.
+// Field metadata. Dengan partial, field yang tidak dikirim dilewati, bukan diwajibkan.
 function checkMetadata(body, { partial }) {
   const sent = (field) => !partial || body?.[field] !== undefined;
   const fields = {};
@@ -61,7 +63,6 @@ function validateSubmission(body) {
   return checkMetadata(body, { partial: false });
 }
 
-// For PATCH /submissions/:id: only the fields that change, at least one.
 function validateSubmissionChanges(body) {
   const changes = checkMetadata(body, { partial: true });
   if (Object.keys(changes).length === 0) {
@@ -87,13 +88,12 @@ function validateFile(body) {
   if (!ALLOWED_EXTENSIONS[kind].some((extension) => lowerName.endsWith(extension))) {
     throw new AppError(400, "UNSUPPORTED_FILE_TYPE", `A ${kind} file must be: ${ALLOWED_EXTENSIONS[kind].join(", ")}.`);
   }
-  if (sizeBytes > MAX_FILE_BYTES) throw fileTooLarge();
+  if (sizeBytes > maxBytes(kind)) throw fileTooLarge(kind);
 
-  // Browsers leave the type empty for files they don't recognise.
+  // Browser mengosongkan tipe untuk file yang tidak dikenalinya.
   return { kind, fileName, sizeBytes, mimeType: text(body?.mimeType) || "application/octet-stream" };
 }
 
-// The filters of GET /submissions/me. Both are optional.
 function validateListFilters(query) {
   const status = query.status || null;
   if (status && !STATUSES.includes(status)) {
@@ -102,7 +102,6 @@ function validateListFilters(query) {
   return { status, q: text(query.q) };
 }
 
-// ?page= and ?pageSize= of a paged list. Adds any problem to details.
 function readPage(query, details) {
   const page = query.page === undefined ? 1 : Number(query.page);
   const pageSize = query.pageSize === undefined ? 20 : Number(query.pageSize);
@@ -113,20 +112,22 @@ function readPage(query, details) {
   return { page, pageSize };
 }
 
-// The filters of GET /admin/submissions. Drafts are never in the queue.
+// Draft tidak pernah masuk antrean.
 function validateQueueFilters(query) {
   const status = query.status || null;
+  const sort = query.sort || "newest";
   const details = {};
   if (status && !QUEUE_STATUSES.includes(status)) {
     details.status = `Status must be one of ${QUEUE_STATUSES.join(", ")}.`;
   }
+  if (!QUEUE_SORTS.includes(sort)) details.sort = `Sort must be ${QUEUE_SORTS.join(" or ")}.`;
   const { page, pageSize } = readPage(query, details);
   failIfAny(details);
 
-  return { status, q: text(query.q), page, pageSize };
+  return { status, q: text(query.q), sort, page, pageSize };
 }
 
-// The filters of GET /admin/audit-logs. An unknown submissionId just finds nothing.
+// submissionId yang tidak dikenal tidak error, hanya tidak menemukan apa-apa.
 function validateAuditLogFilters(query) {
   const action = query.action || null;
   const details = {};
@@ -139,7 +140,6 @@ function validateAuditLogFilters(query) {
   return { submissionId: text(query.submissionId) || null, action, page, pageSize };
 }
 
-// The filters of GET /artifacts.
 function validateArtifactFilters(query) {
   const year = query.year ? Number(query.year) : null;
   const sort = query.sort || "newest";
@@ -152,6 +152,15 @@ function validateArtifactFilters(query) {
   return { q: text(query.q), year, sort, page, pageSize };
 }
 
+// Apa yang diubah mahasiswa, wajib saat resubmit setelah diminta revisi.
+function validateChangeNote(body) {
+  const changeNote = text(body?.changeNote);
+  if (changeNote.length < 1 || changeNote.length > 1000) {
+    failIfAny({ changeNote: "Say what you changed, in 1 to 1000 characters." });
+  }
+  return changeNote;
+}
+
 function validateRevisionNote(body) {
   const revisionNote = text(body?.revisionNote);
   if (revisionNote.length < 10 || revisionNote.length > 2000) {
@@ -160,12 +169,25 @@ function validateRevisionNote(body) {
   return revisionNote;
 }
 
-function fileTooLarge() {
-  return new AppError(413, "FILE_TOO_LARGE", "A file can be at most 100 MB.");
+function maxBytes(kind) {
+  return kind === "DOCUMENT" ? MAX_PDF_BYTES : MAX_FILE_BYTES;
+}
+
+function fileTooLarge(kind) {
+  const message =
+    kind === "DOCUMENT" ? "The thesis PDF can be at most 30 MB." : `A ${kind} file can be at most 100 MB.`;
+  return new AppError(413, "FILE_TOO_LARGE", message);
+}
+
+function invalidPdf() {
+  return new AppError(
+    400,
+    "INVALID_PDF",
+    "The thesis PDF can't be opened. It may be damaged or password-protected. Upload it again.",
+  );
 }
 
 module.exports = {
-  MAX_FILE_BYTES,
   STATUSES,
   readPage,
   validateSubmission,
@@ -176,5 +198,8 @@ module.exports = {
   validateArtifactFilters,
   validateAuditLogFilters,
   validateRevisionNote,
+  validateChangeNote,
+  maxBytes,
   fileTooLarge,
+  invalidPdf,
 };

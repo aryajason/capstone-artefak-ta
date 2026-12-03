@@ -1,18 +1,21 @@
+const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const { execFileSync } = require("node:child_process");
 const { mock } = require("node:test");
 const bcrypt = require("bcryptjs");
+const { PDFDocument } = require("pdf-lib");
 
 const backendDir = path.join(__dirname, "..");
 require("dotenv").config({ path: path.join(backendDir, ".env"), quiet: true });
 
-// Tests empty the tables, so they get their own database. This must happen before anything loads Prisma.
+// Test mengosongkan tabel, jadi test punya database sendiri. Ini harus terjadi sebelum ada yang me-load Prisma.
 const testUrl = new URL(process.env.DATABASE_URL);
 testUrl.pathname = "/artefak_ta_test";
 process.env.DATABASE_URL = testUrl.toString();
 process.env.MINIO_BUCKET = "ta-artifacts-test";
 
-// Creates the test database if it's missing and brings it up to the latest migration.
+// Membuat database test kalau belum ada dan menjalankan migration sampai yang terbaru.
 execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], {
   cwd: backendDir,
   env: process.env,
@@ -22,7 +25,7 @@ execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migra
 const prisma = require("../src/lib/prisma");
 const emailService = require("../src/services/email");
 
-// A stand-in for real email: records each code instead of sending it.
+// Pengganti email sungguhan: mencatat setiap kode, bukan mengirimnya.
 const sentCodes = [];
 let mailIsDown = false;
 
@@ -31,7 +34,6 @@ mock.method(emailService, "sendVerificationCode", async (to, code) => {
   sentCodes.push({ to, code });
 });
 
-// The same for the confirmation code an admin's verify sends.
 const sentConfirmations = [];
 
 mock.method(emailService, "sendConfirmationCode", async (to, code, title) => {
@@ -39,7 +41,6 @@ mock.method(emailService, "sendConfirmationCode", async (to, code, title) => {
   sentConfirmations.push({ to, code, title });
 });
 
-// And for the password reset code.
 const sentResetCodes = [];
 
 mock.method(emailService, "sendPasswordResetCode", async (to, code) => {
@@ -52,11 +53,11 @@ function mailShouldFail(value) {
 }
 
 const TEST_PASSWORD = "test-password-1";
-const testPasswordHash = bcrypt.hashSync(TEST_PASSWORD, 4); // low cost: tests make many users
+const testPasswordHash = bcrypt.hashSync(TEST_PASSWORD, 4); // cost rendah: test membuat banyak user
 
 let userCount = 0;
 
-// A safety net: refuse to empty anything but a test database.
+// Pengaman: menolak mengosongkan apa pun selain database test.
 async function resetDb() {
   const databaseName = new URL(process.env.DATABASE_URL).pathname.slice(1);
   if (!databaseName.endsWith("_test")) {
@@ -69,8 +70,8 @@ async function resetDb() {
   mailIsDown = false;
 }
 
-// A verified student with a complete profile, unless the fields say otherwise.
-// { verified: false } makes a student who registered but hasn't verified: no password, no profile.
+// Mahasiswa terverifikasi dengan profil lengkap, kecuali fields menentukan lain.
+// { verified: false } membuat mahasiswa yang sudah daftar tapi belum verifikasi: tanpa password, tanpa profil.
 async function createUser({ verified = true, ...fields } = {}) {
   userCount += 1;
   const email = fields.email ?? `student${userCount}@mail.ugm.ac.id`;
@@ -90,7 +91,39 @@ async function createUser({ verified = true, ...fields } = {}) {
   });
 }
 
+// PDF sungguhan (1 halaman) dari demo seed, sebagai PDF skripsi standar di test.
+const TEST_PDF = fs.readFileSync(path.join(backendDir, "prisma/demo-files/sample-thesis.pdf"));
+
+// PDF sungguhan dengan sejumlah halaman kosong.
+async function makePdf(pageCount = 1) {
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < pageCount; i += 1) pdf.addPage();
+  return Buffer.from(await pdf.save());
+}
+
+// Semua teks yang digambar pdf-lib di PDF. pdf-lib menyimpan teks sebagai string hex (<4449...> Tj) di dalam
+// content stream yang dikompres, jadi setiap stream dibuka dulu.
+function pdfText(bytes) {
+  const raw = bytes.toString("latin1");
+  const texts = [];
+  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)) {
+    let content;
+    try {
+      content = zlib.inflateSync(Buffer.from(match[1], "latin1")).toString("latin1");
+    } catch {
+      content = match[1];
+    }
+    for (const hex of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+      texts.push(Buffer.from(hex[1], "hex").toString("latin1"));
+    }
+  }
+  return texts.join("\n");
+}
+
 module.exports = {
+  TEST_PDF,
+  makePdf,
+  pdfText,
   prisma,
   resetDb,
   createUser,

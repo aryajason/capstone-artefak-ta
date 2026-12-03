@@ -8,7 +8,6 @@ const EMAIL = "budi@mail.ugm.ac.id";
 const register = (body) => request(app).post("/auth/register").send(body);
 const findUser = (email = EMAIL) =>
   prisma.user.findUnique({ where: { email }, include: { emailVerification: true } });
-// Pretends the last code was sent 60 seconds ago.
 const waitOutCooldown = () =>
   prisma.emailVerification.updateMany({ data: { lastSentAt: new Date(Date.now() - 60000) } });
 
@@ -135,7 +134,7 @@ test("characters that split an address give 400, so the code can't reach another
 });
 
 test("an email over 254 characters gives 400; 254 passes", async () => {
-  const domain = "@mail.ugm.ac.id"; // 15 characters
+  const domain = "@mail.ugm.ac.id"; // 15 karakter
   assert.equal((await register({ email: `${"a".repeat(240)}${domain}` })).status, 400);
   assert.equal((await register({ email: `${"a".repeat(10000)}${domain}` })).status, 400);
   assert.equal((await register({ email: `${"a".repeat(239)}${domain}` })).status, 201);

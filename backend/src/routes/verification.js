@@ -18,7 +18,7 @@ const router = express.Router();
 
 router.use(requireAuth, requireRole("FACULTY_ADMIN"));
 
-// code is already normalized; null means it can't be a code.
+// Format code sudah dirapikan. null artinya formatnya tidak mungkin sebuah kode.
 async function loadCode(code) {
   const found = code
     ? await prisma.confirmationCode.findUnique({ where: { code }, include: INCLUDE_SUBMISSION })
@@ -29,8 +29,8 @@ async function loadCode(code) {
   return found;
 }
 
-// Who revoked the code and why. The code table has no reason column, so the reason is read from
-// the CODE_REVOKED audit log entry.
+// Siapa yang me-revoke kode dan alasannya. Tabel kode tidak punya kolom alasan, jadi alasannya dibaca
+// dari entri audit log CODE_REVOKED.
 async function revokeDetails(code) {
   if (code.status !== "REVOKED") return { revokedBy: null, revokeReason: null };
   const [revokedBy, entry] = await Promise.all([
@@ -65,7 +65,7 @@ router.patch("/:code/revoke", async (req, res) => {
   }
   const reason = validateRevokeReason(req.body);
 
-  // The submission goes first, so the code read back at the end shows it as REVOKED too.
+  // Submission diubah lebih dulu, supaya kode yang dibaca ulang di akhir juga menunjukkan REVOKED.
   const [, revoked] = await prisma.$transaction([
     prisma.submission.update({ where: { id: code.submissionId }, data: { status: "REVOKED" } }),
     prisma.confirmationCode.update({
@@ -88,7 +88,6 @@ router.patch("/:code/revoke", async (req, res) => {
   res.json(toCodeCheck(revoked, { revokedBy: req.user, revokeReason: reason }));
 });
 
-// The caller's own checks and revokes, newest first.
 router.get("/history", async (req, res) => {
   const { page, pageSize } = validateHistoryQuery(req.query);
   const where = { actorId: req.user.id, action: { in: ["CODE_CHECKED", "CODE_REVOKED"] } };

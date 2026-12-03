@@ -1,26 +1,26 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
-const { optionalAuth } = require("../middleware/auth");
+const { requireAuth } = require("../middleware/auth");
 const storage = require("../services/storage");
-const { canDownload, toArtifact } = require("../presenters/artifact");
+const { toArtifact } = require("../presenters/artifact");
 const { validateArtifactFilters } = require("../validators/submissions");
 
 const INCLUDE_ARTIFACT = { student: true, files: { orderBy: { uploadedAt: "asc" } }, code: true };
 
 const router = express.Router();
 
-router.use(optionalAuth);
+// Semua role harus login. Tidak ada pengunjung tanpa login.
+router.use(requireAuth);
 
-// Only verified artifacts. PRIVATE ones only for their owner and admins.
+// Hanya artefak terverifikasi. PUBLIC dan INTERNAL: semua user yang login. PRIVATE: hanya pemilik dan admin.
 function visibleTo(user) {
-  if (user?.role === "ADMIN") return { status: "VERIFIED" };
-  const allowed = [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }];
-  if (user) allowed.push({ studentId: user.id });
-  return { status: "VERIFIED", OR: allowed };
+  if (user.role === "ADMIN") return { status: "VERIFIED" };
+  return { status: "VERIFIED", OR: [{ accessPolicy: { in: ["PUBLIC", "INTERNAL"] } }, { studentId: user.id }] };
 }
 
-// Not verified and not allowed both answer 404, so a hidden artifact's existence isn't revealed.
+// Artefak yang belum terverifikasi dan yang tidak boleh diakses sama-sama dijawab 404.
+// Jadi orang tidak bisa tahu bahwa artefak yang disembunyikan itu ada.
 async function loadArtifact(req) {
   const artifact = await prisma.submission.findFirst({
     where: { id: req.params.id, ...visibleTo(req.user) },
@@ -37,7 +37,7 @@ router.get("/", async (req, res) => {
     AND: [
       visibleTo(req.user),
       ...(year ? [{ year }] : []),
-      // Keywords match only whole, as typed or in lower case.
+      // Keyword hanya cocok kalau utuh, persis seperti yang diketik atau dalam huruf kecil.
       ...(q
         ? [
             {
@@ -64,21 +64,23 @@ router.get("/", async (req, res) => {
       take: pageSize,
     }),
   ]);
-  res.json({ items: artifacts.map((artifact) => toArtifact(artifact, req.user)), page, pageSize, total });
+  res.json({ items: artifacts.map((artifact) => toArtifact(artifact)), page, pageSize, total });
 });
 
 router.get("/:id", async (req, res) => {
-  res.json(toArtifact(await loadArtifact(req), req.user));
+  res.json(toArtifact(await loadArtifact(req)));
 });
 
-router.get("/:id/files/:fileId/download", async (req, res) => {
+// Hanya untuk dilihat: PDF skripsi ditampilkan di halaman, tidak pernah diberikan sebagai link. Dataset dan
+// source code hanya untuk pemilik dan admin (GET /submissions/:id/files/:fileId/download).
+router.get("/:id/files/:fileId/view", async (req, res) => {
   const artifact = await loadArtifact(req);
   const file = artifact.files.find((candidate) => candidate.id === req.params.fileId);
   if (!file) throw new AppError(404, "NOT_FOUND", "This file doesn't exist.");
-  if (!canDownload(artifact, req.user)) {
-    throw new AppError(401, "UNAUTHENTICATED", "Please log in to download this artifact.");
+  if (file.kind !== "DOCUMENT") {
+    throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed.");
   }
-  res.json(await storage.createDownloadLink(file));
+  await storage.viewPdf(res, file, req.user);
 });
 
 module.exports = router;

@@ -1,2 +1,2 @@
-# Store every text file with LF line endings, whatever OS the teammate uses
+# Simpan semua file teks dengan akhir baris LF, apa pun OS yang dipakai anggota tim
 * text=auto eol=lf

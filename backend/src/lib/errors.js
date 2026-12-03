@@ -1,5 +1,5 @@
-// An error we expect (wrong password, missing field, ...). The error handler turns it into the
-// response shape from docs/api.md.
+// Error yang sudah kita duga (password salah, field kosong, ...). Error handler mengubahnya menjadi
+// response dengan bentuk seperti di docs/api.md.
 class AppError extends Error {
   constructor(status, code, message, details = null) {
     super(message);

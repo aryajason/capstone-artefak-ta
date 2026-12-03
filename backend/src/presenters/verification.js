@@ -4,8 +4,8 @@ function checkResult(code) {
   return code.status === "ACTIVE" ? "VALID" : "REVOKED";
 }
 
-// The answer of a check or a revoke in docs/api.md. Needs submission, its student and files loaded.
-// No email and no download links: the faculty admin only confirms the artifacts exist.
+// Jawaban dari check atau revoke di docs/api.md. Submission, student-nya, dan files harus sudah di-load.
+// Tanpa email dan tanpa link download. Admin Fakultas hanya perlu memastikan artefaknya ada.
 function toCodeCheck(code, { revokedBy, revokeReason }) {
   const { submission } = code;
   const { student } = submission;
@@ -31,8 +31,8 @@ function toCodeCheck(code, { revokedBy, revokeReason }) {
   };
 }
 
-// One CODE_CHECKED or CODE_REVOKED audit entry in GET /verification/history. Needs submission and its
-// student loaded. A check keeps the result it had at the time; a revoke always ends REVOKED.
+// Satu entri audit CODE_CHECKED atau CODE_REVOKED di GET /verification/history. Submission dan student-nya
+// harus sudah di-load. Check menyimpan hasilnya saat itu. Hasil revoke selalu REVOKED.
 function toHistoryItem(entry) {
   const { submission } = entry;
   return {

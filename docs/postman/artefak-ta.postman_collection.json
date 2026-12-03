@@ -54,6 +54,14 @@
       "value": ""
     },
     {
+      "key": "pdfSize",
+      "value": ""
+    },
+    {
+      "key": "datasetFileId",
+      "value": ""
+    },
+    {
       "key": "uploadUrl",
       "value": ""
     },
@@ -67,6 +75,10 @@
     },
     {
       "key": "internalFileId",
+      "value": ""
+    },
+    {
+      "key": "newFileId",
       "value": ""
     }
   ],
@@ -423,6 +435,39 @@
       "name": "3. Upload flow (new student)",
       "item": [
         {
+          "name": "List advisors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the 2 advisors, sorted by name\", () => {",
+                  "  const names = pm.response.json().items.map((advisor) => advisor.name);",
+                  "  pm.expect(names).to.eql([\"Dr. Elena Marquez\", \"Prof. Budi Santoso\"]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/advisors"
+          }
+        },
+        {
           "name": "Create a draft",
           "event": [
             {
@@ -457,9 +502,118 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Postman Test Thesis\",\n  \"abstract\": \"Made by the Postman collection.\",\n  \"keywords\": [\n    \"postman\"\n  ],\n  \"year\": 2026,\n  \"advisor\": \"Dr. Budi Santoso\",\n  \"accessPolicy\": \"PUBLIC\"\n}"
+              "raw": "{\n  \"title\": \"Postman Test Thesis\",\n  \"abstract\": \"Made by the Postman collection.\",\n  \"keywords\": [\n    \"postman\"\n  ],\n  \"year\": 2026,\n  \"advisor\": \"Prof. Budi Santoso\",\n  \"accessPolicy\": \"PUBLIC\"\n}"
             },
             "url": "{{baseUrl}}/submissions"
+          }
+        },
+        {
+          "name": "A 31 MB PDF is refused (limit 30 MB)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 413\", () => pm.response.to.have.status(413));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"FILE_TOO_LARGE\", () => pm.expect(error.code).to.equal(\"FILE_TOO_LARGE\"));",
+                  "pm.test(\"names the 30 MB limit\", () => pm.expect(error.message).to.include(\"30 MB\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DOCUMENT\",\n  \"fileName\": \"too-big-thesis.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"sizeBytes\": 32505856\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "A 31 MB dataset gets a link (limit 100 MB)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"datasetFileId\", pm.response.json().file.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DATASET\",\n  \"fileName\": \"postman-data.csv\",\n  \"mimeType\": \"text/csv\",\n  \"sizeBytes\": 32505856\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "Remove the dataset again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{datasetFileId}}"
           }
         },
         {
@@ -511,7 +665,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stored encrypted (SSE-S3, AES-256)\", () => pm.response.to.have.header(\"x-amz-server-side-encryption\", \"AES256\"));"
                 ]
               }
             }
@@ -529,7 +684,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "%PDF-1.4 postman test"
+              "raw": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 238 >>\nstream\nBT /F1 20 Tf 72 720 Td (Artefak TA demo file) Tj ET\nBT /F1 12 Tf 72 692 Td () Tj ET\nBT /F1 12 Tf 72 664 Td (This is a sample thesis document for the demo.) Tj ET\nBT /F1 12 Tf 72 636 Td (It stands in for a real final project report.) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n600\n%%EOF\n"
             },
             "url": "{{uploadUrl}}",
             "description": "Goes straight to MinIO with the presigned link, as the browser will. No token."
@@ -545,7 +700,8 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"now in review\", () => pm.expect(body.status).to.eql(\"SUBMITTED\"));"
+                  "pm.test(\"now in review\", () => pm.expect(body.status).to.eql(\"SUBMITTED\"));",
+                  "pm.collectionVariables.set(\"pdfSize\", body.files.find((file) => file.kind === \"DOCUMENT\").sizeBytes);"
                 ]
               }
             }
@@ -610,7 +766,9 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"the new submission is in the queue\", () => pm.expect(body.items.map((item) => item.id)).to.include(pm.collectionVariables.get(\"submissionId\")));"
+                  "pm.test(\"the new submission is in the queue\", () => pm.expect(body.items.map((item) => item.id)).to.include(pm.collectionVariables.get(\"submissionId\")));",
+                  "pm.test(\"the new submission has a submit time\", () => pm.expect(body.items.find((item) => item.id === pm.collectionVariables.get(\"submissionId\")).submittedAt).to.be.a(\"string\"));",
+                  "pm.test(\"sent first is at the top (sort=oldest)\", () => { const times = body.items.map((item) => item.submittedAt); pm.expect(times).to.eql([...times].sort()); });"
                 ]
               }
             }
@@ -628,7 +786,7 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/admin/submissions?status=SUBMITTED&q=Postman"
+            "url": "{{baseUrl}}/admin/submissions?status=SUBMITTED&q=Postman&sort=oldest"
           }
         },
         {
@@ -661,14 +819,18 @@
           }
         },
         {
-          "name": "Admin downloads the file",
+          "name": "Admin views the PDF",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));",
+                  "pm.test(\"watermarked: not the stored file\", () => pm.expect(Number(pm.response.headers.get(\"Content-Length\"))).to.not.eql(Number(pm.collectionVariables.get(\"pdfSize\"))));"
                 ]
               }
             }
@@ -686,7 +848,7 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/download"
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/view"
           }
         },
         {
@@ -768,14 +930,17 @@
           }
         },
         {
-          "name": "Student submits again",
+          "name": "Ask for a link for the new PDF",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"newFileId\", body.file.id);",
+                  "pm.collectionVariables.set(\"uploadUrl\", body.upload.url);"
                 ]
               }
             }
@@ -792,8 +957,131 @@
                 }
               ]
             },
-            "header": [],
-            "url": "{{baseUrl}}/submissions/{{submissionId}}/submit"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"DOCUMENT\",\n  \"fileName\": \"postman-thesis-v2.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"sizeBytes\": 24\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files"
+          }
+        },
+        {
+          "name": "Upload the new PDF to MinIO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stored encrypted (SSE-S3, AES-256)\", () => pm.response.to.have.header(\"x-amz-server-side-encryption\", \"AES256\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/pdf"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n5 0 obj\n<< /Length 238 >>\nstream\nBT /F1 20 Tf 72 720 Td (Artefak TA demo file) Tj ET\nBT /F1 12 Tf 72 692 Td () Tj ET\nBT /F1 12 Tf 72 664 Td (This is a sample thesis document for the demo.) Tj ET\nBT /F1 12 Tf 72 636 Td (It stands in for a real final project report.) Tj ET\nendstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000311 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n600\n%%EOF\n"
+            },
+            "url": "{{uploadUrl}}",
+            "description": "Goes straight to MinIO with the presigned link, as the browser will. No token."
+          }
+        },
+        {
+          "name": "Replace the old PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"only the new PDF is left\", () => pm.expect(body.files.map((file) => file.id)).to.eql([pm.collectionVariables.get(\"newFileId\")]));",
+                  "pm.collectionVariables.set(\"fileId\", pm.collectionVariables.get(\"newFileId\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newFileId\": \"{{newFileId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/files/{{fileId}}/replace"
+          }
+        },
+        {
+          "name": "Student submits again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"the change note is saved\", () => pm.expect(body.changeNote).to.eql(\"Uploaded the full PDF with the signed approval page.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/submissions/{{submissionId}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"changeNote\": \"Uploaded the full PDF with the signed approval page.\"\n}"
+            }
           }
         },
         {
@@ -838,7 +1126,11 @@
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"submitted, sent back, submitted again, verified\", () => { pm.expect(body.total).to.eql(4); pm.expect(body.items[0].newStatus).to.eql(\"VERIFIED\"); });"
+                  "pm.test(\"submitted, sent back, PDF replaced, submitted again, verified\", () => { pm.expect(body.total).to.eql(5); pm.expect(body.items[0].newStatus).to.eql(\"VERIFIED\"); });",
+                  "const replaced = body.items.find((item) => item.action === \"FILE_REPLACED\");",
+                  "pm.test(\"the replace has the old and new file\", () => { pm.expect(replaced.details.old.fileName).to.eql(\"postman-thesis.pdf\"); pm.expect(replaced.details.new.fileName).to.eql(\"postman-thesis-v2.pdf\"); });",
+                  "const resubmit = body.items.find((item) => item.oldStatus === \"NEED_REVISION\");",
+                  "pm.test(\"the resubmit has the change note\", () => pm.expect(resubmit.details.changeNote).to.be.a(\"string\"));"
                 ]
               }
             }
@@ -978,107 +1270,10 @@
       ]
     },
     {
-      "name": "6. Public repository (no token)",
+      "name": "6. Repository (logged in)",
       "item": [
         {
-          "name": "Search",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"finds something\", () => pm.expect(body.total).to.be.above(0));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts?q=climate"
-          }
-        },
-        {
-          "name": "Open Maya's thesis (PUBLIC)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.collectionVariables.set(\"publicFileId\", body.files[0].id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382"
-          }
-        },
-        {
-          "name": "Download Maya's thesis",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"has a link\", () => pm.expect(body.url).to.be.a(\"string\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/{{publicFileId}}/download"
-          }
-        },
-        {
-          "name": "Open Laras's thesis (INTERNAL)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"visitors must log in to download\", () => pm.expect(body.downloadBlockedReason).to.eql(\"LOGIN_REQUIRED\"));",
-                  "pm.collectionVariables.set(\"internalFileId\", body.files[0].id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10"
-          }
-        },
-        {
-          "name": "Download it without logging in",
+          "name": "Search without logging in",
           "event": [
             {
               "listen": "test",
@@ -1096,18 +1291,20 @@
               "type": "noauth"
             },
             "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/download"
+            "url": "{{baseUrl}}/artifacts?q=climate"
           }
         },
         {
-          "name": "Download it as Dimas",
+          "name": "Search as Dimas",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"finds something\", () => pm.expect(body.total).to.be.above(0));"
                 ]
               }
             }
@@ -1125,7 +1322,155 @@
               ]
             },
             "header": [],
-            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/download"
+            "url": "{{baseUrl}}/artifacts?q=climate"
+          }
+        },
+        {
+          "name": "Open Maya's thesis (PUBLIC)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"publicFileId\", body.files.find((file) => file.kind === \"DOCUMENT\").id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382"
+          }
+        },
+        {
+          "name": "View Maya's thesis PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/{{publicFileId}}/view"
+          }
+        },
+        {
+          "name": "Open Laras's thesis (INTERNAL) as Sari",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"internalFileId\", body.files.find((file) => file.kind === \"DOCUMENT\").id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facultyToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10"
+          }
+        },
+        {
+          "name": "View it without logging in",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/view"
+          }
+        },
+        {
+          "name": "View it as Sari",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is a PDF\", () => pm.response.to.have.header(\"Content-Type\", \"application/pdf\"));",
+                  "pm.test(\"shown in the page, not saved\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^inline/));",
+                  "pm.test(\"not kept by the browser\", () => pm.response.to.have.header(\"Cache-Control\", \"no-store\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{facultyToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/artifacts/9c6a2d85-1f7b-4e4a-9a6c-4b8d0f7c3a10/files/{{internalFileId}}/view"
           }
         }
       ]

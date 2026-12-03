@@ -13,7 +13,6 @@ const verify = (code, password = PASSWORD, email = EMAIL) =>
   request(app).post("/auth/verify-email").send({ email, code, password });
 const resend = (email = EMAIL) => request(app).post("/auth/resend-code").send({ email });
 
-// Registers the student and returns the code from the "email".
 async function register() {
   await request(app).post("/auth/register").send({ email: EMAIL });
   return sentCodes.at(-1).code;

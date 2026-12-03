@@ -4,17 +4,20 @@ const prisma = require("../lib/prisma");
 const { AppError } = require("../lib/errors");
 const { requireAuth, requireRole, requireCompleteProfile } = require("../middleware/auth");
 const storage = require("../services/storage");
+const { canOpenPdf } = require("../services/pdf");
 const emailService = require("../services/email");
 const { generateConfirmationCode } = require("../services/confirmation-code");
 const { toFile, toSubmission, toSubmissionSummary } = require("../presenters/submission");
 const {
-  MAX_FILE_BYTES,
   validateSubmission,
   validateSubmissionChanges,
   validateFile,
   validateListFilters,
   validateRevisionNote,
+  validateChangeNote,
+  maxBytes,
   fileTooLarge,
+  invalidPdf,
 } = require("../validators/submissions");
 
 const MAX_FILES = 10;
@@ -26,7 +29,12 @@ const router = express.Router();
 const studentOnly = [requireAuth, requireRole("STUDENT")];
 const adminOnly = [requireAuth, requireRole("ADMIN")];
 
-// Loads the submission in the address, with everything toSubmission needs.
+// Advisor harus salah satu nama di tabel Advisor (pilihan di dropdown).
+async function requireKnownAdvisor(advisor) {
+  const found = await prisma.advisor.findUnique({ where: { name: advisor } });
+  if (!found) throw new AppError(400, "INVALID_ADVISOR", "Choose a thesis supervisor from the list.");
+}
+
 async function loadSubmission(req) {
   const submission = await prisma.submission.findUnique({
     where: { id: req.params.id },
@@ -42,7 +50,6 @@ function requireOwner(req, submission) {
   }
 }
 
-// Loads the submission in the address. It must belong to the logged-in student.
 async function loadOwnSubmission(req) {
   const submission = await loadSubmission(req);
   requireOwner(req, submission);
@@ -55,12 +62,12 @@ function requireState(submission, states) {
   }
 }
 
-// The student may change it only before review or when it's sent back.
+// Mahasiswa hanya boleh mengubahnya sebelum direview atau saat dikembalikan untuk revisi.
 function requireEditable(submission) {
   requireState(submission, EDITABLE_STATES);
 }
 
-// Saves the new state and its audit log entry together, or neither.
+// Status baru dan entri audit log-nya disimpan bersamaan, atau tidak sama sekali.
 async function changeStatus(req, submission, newStatus, data, details) {
   const [updated] = await prisma.$transaction([
     prisma.submission.update({
@@ -75,14 +82,14 @@ async function changeStatus(req, submission, newStatus, data, details) {
         action: "STATUS_CHANGE",
         oldStatus: submission.status,
         newStatus,
-        ...(details && { details }), // left out, it's saved as an empty value
+        ...(details && { details }), // kalau tidak ditulis, tersimpan sebagai nilai kosong
       },
     }),
   ]);
   return updated;
 }
 
-// Before "/:id", or Express would read "me" as an id.
+// Harus sebelum "/:id", kalau tidak Express akan membaca "me" sebagai id.
 router.get("/me", studentOnly, async (req, res) => {
   const { status, q } = validateListFilters(req.query);
   const submissions = await prisma.submission.findMany({
@@ -97,7 +104,7 @@ router.get("/me", studentOnly, async (req, res) => {
   res.json({ items: submissions.map(toSubmissionSummary) });
 });
 
-// The owner or an admin, in any state. An admin reads it to review it.
+// Pemilik atau admin, di status apa pun. Admin membacanya untuk mereview.
 async function loadReadableSubmission(req) {
   const submission = await loadSubmission(req);
   if (req.user.role === "STUDENT") requireOwner(req, submission);
@@ -114,9 +121,19 @@ router.get("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res
   res.json(toSubmission(await loadReadableSubmission(req)));
 });
 
+// PDF skripsi, ditampilkan di halaman (admin membacanya sebelum memverifikasi).
+router.get("/:id/files/:fileId/view", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
+  const file = findFile(await loadReadableSubmission(req), req.params.fileId);
+  if (file.kind !== "DOCUMENT") {
+    throw new AppError(403, "FORBIDDEN", "Only the thesis PDF can be viewed. Download the other files.");
+  }
+  await storage.viewPdf(res, file, req.user);
+});
+
+// File apa pun, disimpan oleh browser. Backend yang mengirimkannya, jadi tidak ada link ke MinIO yang diberikan.
 router.get("/:id/files/:fileId/download", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
-  const submission = await loadReadableSubmission(req);
-  res.json(await storage.createDownloadLink(findFile(submission, req.params.fileId)));
+  const file = findFile(await loadReadableSubmission(req), req.params.fileId);
+  await storage.streamFile(res, file);
 });
 
 router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, res) => {
@@ -128,6 +145,11 @@ router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, r
     requireState(submission, ADMIN_EDITABLE_STATES);
   }
   const changes = validateSubmissionChanges(req.body);
+  // Advisor yang sama dengan yang tersimpan selalu diterima, jadi submission lama dengan nama di luar daftar
+  // tetap bisa diedit tanpa mengganti advisor-nya.
+  if (changes.advisor !== undefined && changes.advisor !== submission.advisor) {
+    await requireKnownAdvisor(changes.advisor);
+  }
 
   const update = prisma.submission.update({ where: { id: submission.id }, data: changes, include: INCLUDE_ALL });
   if (req.user.role === "STUDENT") {
@@ -135,7 +157,7 @@ router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, r
     return;
   }
 
-  // An admin edit is logged with the old and new value of each field it sent.
+  // Edit oleh admin dicatat dengan nilai lama dan baru dari setiap field yang dikirim.
   const loggedChanges = Object.fromEntries(
     Object.entries(changes).map(([field, to]) => [field, { from: submission[field], to }]),
   );
@@ -163,7 +185,7 @@ router.patch("/:id/verify", adminOnly, async (req, res) => {
     code: { create: { code } },
   });
 
-  // The email goes out after saving. If it fails, the verification still stands.
+  // Email dikirim setelah data tersimpan. Kalau gagal, verifikasinya tetap berlaku.
   const { email } = verified.student;
   let emailSent = true;
   try {
@@ -186,8 +208,10 @@ router.patch("/:id/request-revision", adminOnly, async (req, res) => {
 });
 
 router.post("/", studentOnly, requireCompleteProfile, async (req, res) => {
+  const fields = validateSubmission(req.body);
+  await requireKnownAdvisor(fields.advisor);
   const submission = await prisma.submission.create({
-    data: { ...validateSubmission(req.body), studentId: req.user.id },
+    data: { ...fields, studentId: req.user.id },
     include: INCLUDE_ALL,
   });
   res.status(201).json(toSubmission(submission));
@@ -229,14 +253,73 @@ router.delete("/:id/files/:fileId", studentOnly, async (req, res) => {
   res.status(204).end();
 });
 
+// Saat revisi, PDF baru menggantikan PDF lama. PDF baru sudah ditambahkan dan di-upload lebih dulu
+// (POST /submissions/:id/files), jadi PDF lama baru dihapus setelah PDF baru benar-benar sampai.
+router.post("/:id/files/:fileId/replace", studentOnly, async (req, res) => {
+  const submission = await loadOwnSubmission(req);
+  requireState(submission, ["NEED_REVISION"]);
+  const oldFile = findFile(submission, req.params.fileId);
+  const newFile = findFile(submission, req.body?.newFileId);
+  if (oldFile.kind !== "DOCUMENT" || newFile.kind !== "DOCUMENT" || oldFile.id === newFile.id) {
+    throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
+      newFileId: "Both files must be PDFs (DOCUMENT), and different ones.",
+    });
+  }
+
+  const size = await storage.getFileSize(newFile.storageKey);
+  if (size === null) {
+    throw new AppError(400, "FILE_NOT_UPLOADED", "The new PDF didn't finish uploading. Upload it again.", {
+      fileIds: [newFile.id],
+    });
+  }
+  if (size > maxBytes(newFile.kind)) {
+    await storage.deleteFile(newFile.storageKey);
+    await prisma.artifactFile.delete({ where: { id: newFile.id } });
+    throw fileTooLarge(newFile.kind);
+  }
+  if (!(await canOpenPdf(await storage.readFile(newFile.storageKey)))) {
+    await storage.deleteFile(newFile.storageKey);
+    await prisma.artifactFile.delete({ where: { id: newFile.id } });
+    throw invalidPdf();
+  }
+  const checksum = await storage.getFileChecksum(newFile.storageKey);
+
+  const [, , , updated] = await prisma.$transaction([
+    prisma.artifactFile.delete({ where: { id: oldFile.id } }),
+    prisma.artifactFile.update({ where: { id: newFile.id }, data: { sizeBytes: size, checksum } }),
+    prisma.auditLog.create({
+      data: {
+        submissionId: submission.id,
+        actorId: req.user.id,
+        action: "FILE_REPLACED",
+        details: {
+          old: { fileName: oldFile.fileName, checksum: oldFile.checksum },
+          new: { fileName: newFile.fileName, checksum },
+        },
+      },
+    }),
+    prisma.submission.findUnique({ where: { id: submission.id }, include: INCLUDE_ALL }),
+  ]);
+  await storage.deleteFile(oldFile.storageKey);
+  res.json(toSubmission(updated));
+});
+
 router.post("/:id/submit", studentOnly, async (req, res) => {
   const submission = await loadOwnSubmission(req);
   requireEditable(submission);
+  // Resubmit harus menjelaskan apa yang diubah. Submit pertama tidak perlu catatan.
+  const changeNote = submission.status === "NEED_REVISION" ? validateChangeNote(req.body) : null;
   const { files } = submission;
 
-  if (!files.some((file) => file.kind === "DOCUMENT")) {
+  const documents = files.filter((file) => file.kind === "DOCUMENT").length;
+  if (documents === 0) {
     throw new AppError(400, "VALIDATION_ERROR", "Some fields are missing or invalid.", {
-      files: "A submission needs at least one DOCUMENT file.",
+      files: "A submission needs one DOCUMENT file (the thesis PDF).",
+    });
+  }
+  if (documents > 1) {
+    throw new AppError(400, "VALIDATION_ERROR", "Only one PDF is allowed. Replace the old PDF instead of adding another.", {
+      files: "Only one DOCUMENT file (PDF) is allowed. Replace the old one.",
     });
   }
 
@@ -249,25 +332,42 @@ router.post("/:id/submit", studentOnly, async (req, res) => {
     });
   }
 
-  // The upload link can't limit the size, so this is the check that really counts.
-  const oversized = files.filter((file, i) => sizes[i] > MAX_FILE_BYTES);
+  // Upload link tidak bisa membatasi ukuran. Jadi pengecekan di sini yang benar-benar menentukan.
+  const oversized = files.filter((file, i) => sizes[i] > maxBytes(file.kind));
   if (oversized.length > 0) {
     await Promise.all(oversized.map((file) => storage.deleteFile(file.storageKey)));
     await prisma.artifactFile.deleteMany({ where: { id: { in: oversized.map((file) => file.id) } } });
-    throw fileTooLarge();
+    throw fileTooLarge(oversized[0].kind);
+  }
+
+  // Ekstensi .pdf saja tidak cukup. PDF yang rusak atau dikunci password akan gagal saat dilihat.
+  const pdf = files.find((file) => file.kind === "DOCUMENT");
+  if (!(await canOpenPdf(await storage.readFile(pdf.storageKey)))) {
+    await storage.deleteFile(pdf.storageKey);
+    await prisma.artifactFile.delete({ where: { id: pdf.id } });
+    throw invalidPdf();
   }
 
   const checksums = await Promise.all(files.map((file) => storage.getFileChecksum(file.storageKey)));
 
-  // The real file details are saved together with the new state.
-  const updated = await changeStatus(req, submission, "SUBMITTED", {
-    files: {
-      update: files.map((file, i) => ({
-        where: { id: file.id },
-        data: { sizeBytes: sizes[i], checksum: checksums[i] },
-      })),
+  // Detail file yang sebenarnya (dan change note) disimpan bersamaan dengan status baru.
+  // submittedAt hanya diisi pada submit pertama, supaya resubmit tidak memindahkannya ke belakang antrean.
+  const updated = await changeStatus(
+    req,
+    submission,
+    "SUBMITTED",
+    {
+      ...(changeNote && { changeNote }),
+      ...(!submission.submittedAt && { submittedAt: new Date() }),
+      files: {
+        update: files.map((file, i) => ({
+          where: { id: file.id },
+          data: { sizeBytes: sizes[i], checksum: checksums[i] },
+        })),
+      },
     },
-  });
+    changeNote && { changeNote },
+  );
 
   res.json(toSubmission(updated));
 });

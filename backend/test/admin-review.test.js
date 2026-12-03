@@ -5,7 +5,7 @@ const { prisma, resetDb, createUser, sentConfirmations, mailShouldFail } = requi
 const app = require("../src/app");
 const { signToken } = require("../src/services/token");
 
-const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
+const METADATA = { title: "A thesis", year: 2026, advisor: "Prof. Budi Santoso" };
 const NOTE = "The PDF is missing the signed approval page.";
 
 const send = (method, user, path, body) => {
@@ -16,8 +16,17 @@ const send = (method, user, path, body) => {
 const get = (user, path) => send("get", user, path);
 const patch = (user, path, body) => send("patch", user, path, body);
 const createAdmin = () => createUser({ role: "ADMIN", studentNumber: null, programme: null });
+// Submission di antrean sudah pernah dikirim, jadi punya submittedAt (draft tidak).
 const createSubmission = (student, fields = {}) =>
-  prisma.submission.create({ data: { ...METADATA, studentId: student.id, status: "SUBMITTED", ...fields } });
+  prisma.submission.create({
+    data: {
+      ...METADATA,
+      studentId: student.id,
+      status: "SUBMITTED",
+      ...(fields.status !== "DRAFT" && { submittedAt: new Date() }),
+      ...fields,
+    },
+  });
 const auditLogs = (submission) =>
   prisma.auditLog.findMany({ where: { submissionId: submission.id }, orderBy: { createdAt: "asc" } });
 
@@ -63,11 +72,30 @@ test("the queue filters by status, and searches the title, the student's name an
   assert.deepEqual(await titles("q=maya"), ["Climate Data"]);
   assert.deepEqual(await titles("q=222222"), ["Campus Maps"]);
 
-  for (const query of ["status=DRAFT", "page=0", "pageSize=101", "page=abc"]) {
+  for (const query of ["status=DRAFT", "page=0", "pageSize=101", "page=abc", "sort=title"]) {
     const res = await get(admin, `/admin/submissions?${query}`);
     assert.equal(res.status, 400, query);
     assert.equal(res.body.error.code, "VALIDATION_ERROR");
   }
+});
+
+test("the queue is sorted by the first submit time: newest by default, or oldest first", async () => {
+  const admin = await createAdmin();
+  const student = await createUser();
+  // "First" dikirim lebih dulu tapi baru saja diubah. Urutannya tetap menurut submittedAt, bukan updatedAt.
+  const first = await createSubmission(student, { title: "First", submittedAt: new Date("2026-10-01T00:00:00Z") });
+  await createSubmission(student, { title: "Second", submittedAt: new Date("2026-10-02T00:00:00Z") });
+  await createSubmission(student, { title: "Third", submittedAt: new Date("2026-10-03T00:00:00Z") });
+  await prisma.submission.update({ where: { id: first.id }, data: { title: "First" } });
+
+  const titles = async (query) =>
+    (await get(admin, `/admin/submissions?${query}`)).body.items.map((item) => item.title);
+  assert.deepEqual(await titles(""), ["Third", "Second", "First"]);
+  assert.deepEqual(await titles("sort=newest"), ["Third", "Second", "First"]);
+  assert.deepEqual(await titles("sort=oldest"), ["First", "Second", "Third"]);
+
+  const res = await get(admin, "/admin/submissions?sort=oldest");
+  assert.equal(res.body.items[0].submittedAt, "2026-10-01T00:00:00.000Z");
 });
 
 test("verifying creates the code, clears the note, logs it and emails the student", async () => {
@@ -136,7 +164,7 @@ test("an admin edits metadata, and the old and new values are logged", async () 
   assert.equal(res.body.title, "A better title");
   assert.equal(res.body.year, 2025);
   assert.equal(res.body.status, "VERIFIED");
-  assert.equal(res.body.advisor, "Dr. Budi");
+  assert.equal(res.body.advisor, "Prof. Budi Santoso");
 
   const [log] = await auditLogs(submission);
   assert.equal(log.action, "METADATA_EDIT");

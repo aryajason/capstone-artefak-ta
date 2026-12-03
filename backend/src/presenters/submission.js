@@ -1,4 +1,4 @@
-// The file as the API shows it: the ArtifactFile object in docs/api.md. Never includes storageKey.
+// File seperti yang ditampilkan API: objek ArtifactFile di docs/api.md. storageKey tidak pernah disertakan.
 function toFile(file) {
   return {
     id: file.id,
@@ -11,7 +11,7 @@ function toFile(file) {
   };
 }
 
-// The full record: the Submission object in docs/api.md. Needs student, files and code loaded.
+// Data lengkap: objek Submission di docs/api.md. Student, files, dan code harus sudah di-load.
 function toSubmission(submission) {
   const { student, code } = submission;
   return {
@@ -24,6 +24,7 @@ function toSubmission(submission) {
     status: submission.status,
     accessPolicy: submission.accessPolicy,
     revisionNote: submission.revisionNote,
+    changeNote: submission.changeNote,
     student: {
       id: student.id,
       name: student.name,
@@ -35,12 +36,13 @@ function toSubmission(submission) {
     confirmationCode: code
       ? { code: code.code, status: code.status, createdAt: code.createdAt, revokedAt: code.revokedAt }
       : null,
+    submittedAt: submission.submittedAt,
     createdAt: submission.createdAt,
     updatedAt: submission.updatedAt,
   };
 }
 
-// One row in a list: the SubmissionSummary object in docs/api.md. Needs _count.files loaded.
+// Satu baris di daftar: objek SubmissionSummary di docs/api.md. _count.files harus sudah di-load.
 function toSubmissionSummary(submission) {
   return {
     id: submission.id,
@@ -49,12 +51,13 @@ function toSubmissionSummary(submission) {
     status: submission.status,
     accessPolicy: submission.accessPolicy,
     fileCount: submission._count.files,
+    submittedAt: submission.submittedAt,
     createdAt: submission.createdAt,
     updatedAt: submission.updatedAt,
   };
 }
 
-// One row in the admin's queue: the summary plus who it belongs to. Needs student loaded too.
+// Satu baris di antrean admin: ringkasan ditambah pemiliknya. Student juga harus sudah di-load.
 function toAdminSubmissionSummary(submission) {
   const { student } = submission;
   return {

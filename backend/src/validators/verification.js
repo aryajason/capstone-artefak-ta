@@ -5,8 +5,8 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-// Ignores case, spaces and dashes: "ta 8f3k-q7xm2phd" becomes "TA-8F3K-Q7XM-2PHD".
-// Anything that can't be a code becomes null, which the route answers with CODE_NOT_FOUND.
+// Mengabaikan huruf besar/kecil, spasi, dan tanda hubung: "ta 8f3k-q7xm2phd" menjadi "TA-8F3K-Q7XM-2PHD".
+// Apa pun yang tidak mungkin sebuah kode menjadi null, yang dijawab route dengan CODE_NOT_FOUND.
 function normalizeCode(value) {
   const characters = text(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
   const groups = characters.match(/^TA([A-Z0-9]{4})([A-Z0-9]{4})([A-Z0-9]{4})$/);
@@ -26,7 +26,6 @@ function validateRevokeReason(body) {
   return reason;
 }
 
-// GET /verification/history takes only page and pageSize.
 function validateHistoryQuery(query) {
   const details = {};
   const { page, pageSize } = readPage(query, details);

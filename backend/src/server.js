@@ -1,13 +1,13 @@
 const app = require("./app");
 const { ensureBucket } = require("./services/storage");
 
-// Without this secret nobody could log in, so stop now with a clear message.
+// Tanpa secret ini tidak ada yang bisa login, jadi berhenti sekarang dengan pesan yang jelas.
 if (!process.env.JWT_SECRET) {
   console.error("JWT_SECRET is missing. Copy backend/.env.example to backend/.env.");
   process.exit(1);
 }
 
-// Uploads need the bucket, so make sure it exists before accepting requests.
+// Upload butuh bucket, jadi pastikan bucket sudah ada sebelum menerima request.
 ensureBucket()
   .then(() => {
     const PORT = process.env.PORT || 3000;

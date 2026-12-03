@@ -4,7 +4,7 @@ const { AppError } = require("../lib/errors");
 const emailService = require("./email");
 const passwordService = require("./password");
 
-const CODE_TTL_MS = 900000; // 15 minutes
+const CODE_TTL_MS = 900000; // 15 menit
 const MAX_WRONG_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60000;
 
@@ -12,7 +12,7 @@ function generateCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 }
 
-// A new code and the database fields that go with it. Only the hash is stored.
+// Kode baru dan field database yang menyertainya. Hanya hash-nya yang disimpan.
 async function newCode() {
   const code = generateCode();
   const now = new Date();
@@ -25,8 +25,8 @@ async function newCode() {
   return { code, fields };
 }
 
-// Another request can change lastSentAt at the same moment, so it may be empty or already past the
-// 60 seconds. The wait is always at least 1 second.
+// Request lain bisa mengubah lastSentAt pada saat yang sama, jadi nilainya bisa kosong atau sudah lewat
+// 60 detik. Waktu tunggunya selalu minimal 1 detik.
 function resendTooSoon(lastSentAt) {
   const sentAt = lastSentAt ?? new Date();
   const waitMs = sentAt.getTime() + RESEND_COOLDOWN_MS - Date.now();
@@ -35,9 +35,10 @@ function resendTooSoon(lastSentAt) {
   });
 }
 
-// Replaces the user's code, unless the last one went out under 60 seconds ago. The time check and
-// the change are one database step, so two requests at once can't both get through. It never adds
-// a row: if the row is gone, the account was verified a moment ago and must not get a new code.
+// Mengganti kode user, kecuali kode terakhir dikirim kurang dari 60 detik yang lalu. Cek waktu dan
+// perubahannya terjadi dalam satu langkah database, jadi dua request bersamaan tidak bisa lolos dua-duanya.
+// Tidak pernah menambah baris. Kalau barisnya sudah hilang, akun itu baru saja diverifikasi dan tidak boleh
+// dapat kode baru.
 async function createCode(userId) {
   const { code, fields } = await newCode();
   const { count } = await prisma.emailVerification.updateMany({
@@ -55,8 +56,8 @@ async function createCode(userId) {
   return { code, expiresAt: fields.expiresAt };
 }
 
-// Says whether the email went out. If not, the next resend is allowed at once.
-// send is the email to send: the verification code unless the caller says otherwise.
+// Mengembalikan apakah email berhasil dikirim. Kalau tidak, resend berikutnya langsung diizinkan.
+// send menentukan email yang dikirim. Default-nya kode verifikasi, kecuali pemanggil memilih yang lain.
 async function sendCode(user, code, send = emailService.sendVerificationCode) {
   try {
     await send(user.email, code);
@@ -68,7 +69,7 @@ async function sendCode(user, code, send = emailService.sendVerificationCode) {
   }
 }
 
-// The account and its first code are saved together, so there is never an account without a code.
+// Akun dan kode pertamanya disimpan bersamaan, jadi tidak pernah ada akun tanpa kode.
 async function createAccount(email) {
   const { code, fields } = await newCode();
   const user = await prisma.user.create({
@@ -77,7 +78,7 @@ async function createAccount(email) {
   return { user, code, expiresAt: fields.expiresAt };
 }
 
-// Starts a new account, or sends a new code to one that hasn't been verified yet.
+// Membuat akun baru, atau mengirim kode baru ke akun yang belum diverifikasi.
 async function register(email) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing?.emailVerifiedAt) {
@@ -93,13 +94,12 @@ async function register(email) {
     const { user, code, expiresAt } = await createAccount(email);
     return { created: true, emailSent: await sendCode(user, code), expiresAt };
   } catch (err) {
-    // Someone registered this email in the same moment. Answer as if they had come first.
+    // Ada orang lain yang mendaftarkan email ini pada saat yang sama. Jawab seolah-olah dia yang lebih dulu.
     if (err.code === "P2002") return register(email);
     throw err;
   }
 }
 
-// Returns the code's row if the code is right; otherwise throws the matching error.
 async function checkCode(email, code) {
   const user = await prisma.user.findUnique({
     where: { email },
@@ -114,7 +114,8 @@ async function checkCode(email, code) {
     throw new AppError(400, "VERIFICATION_CODE_EXPIRED", "That code has expired. Please ask for a new one.");
   }
 
-  // Count the attempt first, in one database step, so parallel guesses can't all see "0 wrong".
+  // Hitung percobaan dulu, dalam satu langkah database. Jadi tebakan yang datang bersamaan tidak
+  // semuanya melihat "0 salah".
   const { count } = await prisma.emailVerification.updateMany({
     where: { userId: row.userId, wrongAttempts: { lt: MAX_WRONG_ATTEMPTS } },
     data: { wrongAttempts: { increment: 1 } },
@@ -123,22 +124,24 @@ async function checkCode(email, code) {
     throw new AppError(429, "TOO_MANY_ATTEMPTS", "Too many wrong codes. Please ask for a new one.");
   }
 
-  // Only now compare the code. A right code deletes the row, so the count no longer matters.
+  // Baru sekarang kodenya dibandingkan. Kode yang benar menghapus barisnya, jadi hitungannya tidak penting lagi.
   if (await passwordService.verifyPassword(code, row.codeHash)) return row;
 
   const after = await prisma.emailVerification.findUnique({ where: { userId: row.userId } });
   throw wrongCode(after ? { attemptsLeft: Math.max(MAX_WRONG_ATTEMPTS - after.wrongAttempts, 0) } : null);
 }
 
-// Uses up the code and activates the account, in one step. If two requests carry the right code at
-// once, or a resend just replaced it, only one delete finds the row and the others are refused.
+// Menghabiskan kode dan mengaktifkan akun, dalam satu langkah. Kalau dua request membawa kode yang benar
+// bersamaan, atau kodenya baru saja diganti oleh resend, hanya satu delete yang menemukan barisnya.
+// Sisanya ditolak.
 async function activateAccount(row, password) {
   const passwordHash = await passwordService.hashPassword(password);
   await prisma.$transaction(async (tx) => {
     const deleted = await tx.emailVerification.deleteMany({
       where: { id: row.id, codeHash: row.codeHash },
     });
-    // Only an unverified account can get a password here, so this can never replace a real one.
+    // Hanya akun yang belum diverifikasi yang bisa mendapat password di sini, jadi ini tidak pernah
+    // mengganti password yang sudah ada.
     const activated = await tx.user.updateMany({
       where: { id: row.userId, emailVerifiedAt: null },
       data: { passwordHash, emailVerifiedAt: new Date() },
@@ -149,7 +152,8 @@ async function activateAccount(row, password) {
   });
 }
 
-// Does nothing for an unknown or verified email, so the answer reveals nothing about either.
+// Tidak melakukan apa pun untuk email yang tidak dikenal atau sudah diverifikasi, supaya jawabannya tidak
+// membocorkan keduanya.
 async function resendCode(email) {
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || user.emailVerifiedAt) return;
@@ -157,10 +161,10 @@ async function resendCode(email) {
   await sendCode(user, code);
 }
 
-// A password reset code lives in the same table as the verification code. Only a verified account
-// gets one, and a verified account has no verification code left, so the two never meet.
-// Sends nothing for an unknown or unverified email, or within 60 seconds of the last code, so the
-// answer of POST /auth/forgot never reveals whether an account exists.
+// Kode reset password disimpan di tabel yang sama dengan kode verifikasi. Hanya akun terverifikasi yang
+// mendapatkannya, dan akun terverifikasi sudah tidak punya kode verifikasi, jadi keduanya tidak pernah bertemu.
+// Tidak mengirim apa pun untuk email yang tidak dikenal atau belum diverifikasi, atau dalam 60 detik sejak kode
+// terakhir, supaya jawaban POST /auth/forgot tidak pernah membocorkan apakah sebuah akun ada.
 async function sendResetCode(email) {
   const user = await prisma.user.findUnique({ where: { email }, include: { emailVerification: true } });
   if (!user?.emailVerifiedAt) return;
@@ -176,8 +180,8 @@ async function sendResetCode(email) {
   await sendCode(user, code, emailService.sendPasswordResetCode);
 }
 
-// Uses up the reset code and sets the new password, in one step. Only a verified account can be
-// reset, so a verification code can't be used here to choose a first password.
+// Menghabiskan kode reset dan mengatur password baru, dalam satu langkah. Hanya akun terverifikasi yang bisa
+// di-reset, jadi kode verifikasi tidak bisa dipakai di sini untuk memilih password pertama.
 async function resetPassword(row, password) {
   const passwordHash = await passwordService.hashPassword(password);
   await prisma.$transaction(async (tx) => {
@@ -195,12 +199,8 @@ async function resetPassword(row, password) {
 }
 
 module.exports = {
-  CODE_TTL_MS,
-  MAX_WRONG_ATTEMPTS,
-  RESEND_COOLDOWN_MS,
   generateCode,
   resendTooSoon,
-  createCode,
   register,
   checkCode,
   activateAccount,

@@ -12,7 +12,7 @@ const RIZKY = "c4a7e9d2-1b6f-4a3e-8d50-2e9f7c1b6a04";
 const SARI = "e9d13b7f-4c2a-4f81-b6e5-7a0c3d9e1f28";
 const DAY_MS = 86400000;
 
-// The 3 test users, with the ids from docs/api.md. These passwords are for local development only.
+// 3 test user, dengan id dari docs/api.md. Password ini hanya untuk development lokal.
 const testUsers = [
   {
     id: "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
@@ -43,7 +43,6 @@ const testUsers = [
   },
 ];
 
-// The sample files and their real size and checksum.
 const samples = Object.fromEntries(
   ["sample-thesis.pdf", "sample-data.csv"].map((name) => {
     const content = fs.readFileSync(path.join(__dirname, "demo-files", name));
@@ -51,8 +50,8 @@ const samples = Object.fromEntries(
   }),
 );
 
-// The audit log entries that would have brought the submission to its state, at made-up times
-// after createdAt. Returns the entries and the time of the last change.
+// Entri audit log yang membawa submission ke statusnya, dengan waktu buatan setelah createdAt.
+// Mengembalikan entri-entri itu dan waktu perubahan terakhir.
 function history(demo, createdAt) {
   const at = (days) => new Date(createdAt.getTime() + days * DAY_MS);
   const change = (actorId, oldStatus, newStatus, days, details) => ({
@@ -80,7 +79,7 @@ function history(demo, createdAt) {
       details: { code: demo.code, reason: demo.revokeReason },
     });
   }
-  // A check doesn't change the submission, so it isn't counted as the last change.
+  // Check tidak mengubah submission, jadi tidak dihitung sebagai perubahan terakhir.
   const lastChange = entries.at(-1).createdAt;
   if (demo.checked) {
     entries.push({
@@ -102,7 +101,7 @@ async function createDemoSubmission(demo) {
   const storedFiles = files.map(({ sample, ...file }) => ({
     ...file,
     sizeBytes: samples[sample].content.length,
-    checksum: demo.status === "DRAFT" ? null : samples[sample].checksum, // set when submitted
+    checksum: demo.status === "DRAFT" ? null : samples[sample].checksum, // diisi saat submit
     storageKey: `submissions/${demo.id}/demo-${file.fileName}`,
     uploadedAt: createdAt,
     sample,
@@ -124,6 +123,8 @@ async function createDemoSubmission(demo) {
       ...fields,
       createdAt,
       updatedAt: lastChange,
+      // Sama dengan entri DRAFT -> SUBMITTED di history().
+      submittedAt: demo.status === "DRAFT" ? null : new Date(createdAt.getTime() + DAY_MS),
       files: { create: storedFiles.map(({ sample, ...file }) => file) },
       auditLogs: { create: entries },
       ...(code && {
@@ -152,7 +153,7 @@ async function seedDemo() {
     await prisma.user.upsert({ where: { email: student.email }, create: fields, update: fields });
   }
 
-  // Start the demo submissions over. Submissions with other ids are never touched.
+  // Mulai ulang submission demo. Submission dengan id lain tidak pernah disentuh.
   const where = { submissionId: { in: demoSubmissions.map((demo) => demo.id) } };
   await prisma.$transaction([
     prisma.confirmationCode.deleteMany({ where }),

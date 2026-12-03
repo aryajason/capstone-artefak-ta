@@ -1,48 +1,44 @@
-# API contract
+# Kontrak API
 
-> **DRAFT, needs Davi's review.** Drafted 30 Oct 2026 from the pages checklist and schema in `docs/plan.md`.
-> Nothing here is final until Arya (backend) and Davi (frontend) agree. The decisions that need an answer are
-> collected in [Open questions](#open-questions) at the end. Once agreed, remove this note; from then on the
-> frontend mock API and the real backend must both match this file exactly.
+## Daftar isi
 
-## Contents
+1. [Aturan umum](#aturan-umum)
+2. [Semua endpoint](#semua-endpoint)
+3. [Aturan yang dijaga backend](#aturan-yang-dijaga-backend)
+4. [Objek bersama](#objek-bersama)
+5. Endpoint: [Auth](#auth) · [Submission mahasiswa](#submission-mahasiswa) · [Admin](#admin) ·
+   [Admin fakultas](#admin-fakultas) · [Repository](#repository) · [Dosen pembimbing](#dosen-pembimbing) ·
+   [Health](#health)
+6. [Pertanyaan terbuka](#pertanyaan-terbuka)
 
-1. [Conventions](#conventions)
-2. [All endpoints at a glance](#all-endpoints-at-a-glance)
-3. [Rules the backend enforces](#rules-the-backend-enforces)
-4. [Shared objects](#shared-objects)
-5. Endpoints: [Auth](#auth) · [Student submissions](#student-submissions) · [Admin](#admin) ·
-   [Faculty admin](#faculty-admin) · [Public repository](#public-repository) · [Health](#health)
-6. [Open questions](#open-questions)
+## Aturan umum
 
-## Conventions
+**Base URL.** `http://localhost:3000` (`PORT` di `backend/.env`). Path tidak pakai awalan `/api`.
 
-**Base URL.** `http://localhost:3000` (the `PORT` in `backend/.env`). Paths have no `/api` prefix.
+**Login.** `POST /auth/login` mengembalikan JWT. Semua endpoint yang tidak ditandai *Public* butuh header
+`Authorization: Bearer <token>`. Token berisi id dan role user, dan berlaku 8 jam. Tidak ada endpoint logout. Untuk
+logout, frontend cukup menghapus token.
 
-**Logging in.** `POST /auth/login` returns a JWT. Every endpoint that isn't marked *Public* needs the header
-`Authorization: Bearer <token>`. The token carries the user's id and role and lasts 8 hours. There is no logout
-endpoint: the frontend logs out by forgetting the token.
+**Siapa yang boleh memanggil.** Setiap endpoint menulis siapa yang boleh memanggilnya:
 
-**Who may call.** Each endpoint lists who may call it:
-
-| Label | Meaning |
+| Label | Artinya |
 | --- | --- |
-| Public | No token needed. If a token is sent, the backend uses it (e.g. to show more repository results). |
-| Logged in | Any valid token, any role. |
-| `STUDENT` (owner) | A student, and only for their own submissions. |
-| `ADMIN` | Admin role only. |
-| `FACULTY_ADMIN` | Faculty admin role only. |
+| Public | Tidak perlu token (hanya login, registrasi, reset password dan health). |
+| Sudah login | Token apa pun yang valid, role apa pun. |
+| `STUDENT` (owner) | Mahasiswa, dan hanya untuk submission miliknya sendiri. |
+| `ADMIN` | Hanya role admin. |
+| `FACULTY_ADMIN` | Hanya role admin fakultas. |
 
 **Format.**
-- Request and response bodies are JSON (`Content-Type: application/json`), field names in camelCase.
-- Ids are UUID strings. Dates are ISO 8601 strings in UTC, e.g. `"2026-09-18T07:32:00.000Z"`.
-- Enum values are exactly the names from the schema: `STUDENT`, `SUBMITTED`, `PUBLIC`, `DOCUMENT`, `ACTIVE`, ...
-  The UI chooses how to show them (e.g. `SUBMITTED` as "In Review").
-- Fields with no value are `null`, never left out.
-- The backend never sends `passwordHash` or a file's `storageKey`.
+- Body request dan response berupa JSON (`Content-Type: application/json`). Nama field memakai camelCase.
+- Id berupa string UUID. Tanggal berupa string ISO 8601 dalam UTC, misalnya `"2026-09-18T07:32:00.000Z"`.
+- Nilai enum persis sama dengan nama di skema: `STUDENT`, `SUBMITTED`, `PUBLIC`, `DOCUMENT`, `ACTIVE`, ...
+  UI yang memilih cara menampilkannya (misalnya `SUBMITTED` sebagai "In Review").
+- Field tanpa nilai berisi `null`, tidak pernah dihilangkan.
+- Backend tidak pernah mengirim `passwordHash` atau `storageKey` milik file.
 
-**Lists with pages.** Lists that can grow take `?page=` (starts at 1, default 1) and `?pageSize=` (default 20,
-max 100) and answer:
+**List dengan halaman.** List yang bisa bertambah panjang menerima `?page=` (mulai dari 1, default 1) dan
+`?pageSize=` (default 20, maksimal 100), dan menjawab:
 
 ```json
 {
@@ -53,10 +49,11 @@ max 100) and answer:
 }
 ```
 
-Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, or `createdAt` for audit logs).
+Kalau endpoint tidak bilang lain, list diurutkan dari yang terbaru (`updatedAt`, atau `createdAt` untuk audit log).
+Antrean admin diurutkan menurut `submittedAt` (lihat `GET /admin/submissions`).
 
-**Errors.** Every error has the same shape. `code` is for the frontend's logic and `message` is for people.
-`details` names the fields that are wrong (validation errors only, otherwise `null`).
+**Error.** Semua error punya bentuk yang sama. `code` untuk logika frontend, `message` untuk dibaca orang.
+`details` menyebut field yang salah (hanya untuk error validasi, selain itu `null`).
 
 ```json
 {
@@ -71,46 +68,53 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 }
 ```
 
-| HTTP status | `code` | When | What the frontend does |
+| HTTP status | `code` | Kapan | Yang dilakukan frontend |
 | --- | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | A field is missing or invalid | Shows the messages next to the fields |
-| 400 | `UNSUPPORTED_FILE_TYPE` | File extension not allowed for this kind | Shows the message |
-| 400 | `FILE_NOT_UPLOADED` | Submitting while a file never reached storage | Asks to upload the file again |
-| 400 | `INVALID_VERIFICATION_CODE` | The email code is wrong or doesn't exist | Shows the message and the attempts left |
-| 400 | `VERIFICATION_CODE_EXPIRED` | The email code is more than 15 minutes old | Offers to send a new code |
-| 401 | `UNAUTHENTICATED` | No token, or the token is invalid or expired | Logs out, goes to `/login?from=<page>` |
-| 401 | `INVALID_CREDENTIALS` | Wrong email or password at login | Shows "Wrong email or password" |
-| 403 | `FORBIDDEN` | Logged in, but this role or user may not do this | Shows the 403 page |
-| 403 | `PROFILE_INCOMPLETE` | A student without a complete profile tries to upload | Goes to the profile form |
-| 404 | `NOT_FOUND` | No such item, or the caller isn't allowed to know it exists | Shows "not found" |
-| 404 | `CODE_NOT_FOUND` | A confirmation code that doesn't exist | Shows "invalid code" |
-| 409 | `INVALID_STATE` | The action isn't allowed in the submission's current state | Shows the message, reloads the data |
-| 409 | `CODE_ALREADY_REVOKED` | Revoking a code that is already revoked | Shows the message, reloads |
-| 409 | `EMAIL_ALREADY_REGISTERED` | Registering an email that already has a verified account | Offers to log in |
-| 409 | `PROFILE_LOCKED` | A student edits their profile after their first submission | Says to ask an admin |
-| 413 | `FILE_TOO_LARGE` | A file is over 100 MB | Shows the message |
-| 429 | `TOO_MANY_ATTEMPTS` | 5 wrong tries on the email code | Offers to send a new code |
-| 429 | `RESEND_TOO_SOON` | Asking for a new code within 60 seconds of the last | Shows how long to wait (`details.retryAfterSeconds`) |
-| 500 | `INTERNAL_ERROR` | Anything unexpected | Shows the generic error state |
+| 400 | `VALIDATION_ERROR` | Ada field yang kosong atau tidak valid | Menampilkan pesan di sebelah field-nya |
+| 400 | `UNSUPPORTED_FILE_TYPE` | Ekstensi file tidak boleh untuk kind ini | Menampilkan pesannya |
+| 400 | `FILE_NOT_UPLOADED` | Submit saat ada file yang tidak pernah sampai ke storage | Minta upload file itu lagi |
+| 400 | `INVALID_PDF` | Saat submit atau replace: PDF skripsi tidak bisa dibuka (bukan PDF asli, rusak, atau dikunci password). File-nya dihapus | Minta upload PDF lagi |
+| 400 | `INVALID_ADVISOR` | `advisor` tidak ada di daftar `GET /advisors` | Minta memilih dosen pembimbing dari dropdown |
+| 400 | `INVALID_VERIFICATION_CODE` | Kode email salah atau tidak ada | Menampilkan pesan dan sisa percobaan |
+| 400 | `VERIFICATION_CODE_EXPIRED` | Kode email sudah lebih dari 15 menit | Menawarkan kirim kode baru |
+| 401 | `UNAUTHENTICATED` | Tidak ada token, atau token tidak valid atau kedaluwarsa | Logout, pindah ke `/login?from=<page>` |
+| 401 | `INVALID_CREDENTIALS` | Email atau password salah saat login | Menampilkan "Wrong email or password" |
+| 403 | `FORBIDDEN` | Sudah login, tapi role atau user ini tidak boleh melakukannya | Menampilkan halaman 403 |
+| 403 | `PROFILE_INCOMPLETE` | Mahasiswa yang profilnya belum lengkap mencoba upload | Pindah ke form profil |
+| 404 | `NOT_FOUND` | Data tidak ada, atau pemanggil tidak boleh tahu bahwa data itu ada | Menampilkan "not found" |
+| 404 | `CODE_NOT_FOUND` | Kode konfirmasi yang tidak ada | Menampilkan "invalid code" |
+| 409 | `INVALID_STATE` | Aksi ini tidak boleh di status submission yang sekarang | Menampilkan pesan, memuat ulang data |
+| 409 | `CODE_ALREADY_REVOKED` | Me-revoke kode yang sudah di-revoke | Menampilkan pesan, memuat ulang |
+| 409 | `EMAIL_ALREADY_REGISTERED` | Daftar dengan email yang sudah punya akun terverifikasi | Menawarkan login |
+| 409 | `PROFILE_LOCKED` | Mahasiswa mengubah profil setelah submission pertamanya | Bilang untuk minta tolong admin |
+| 413 | `FILE_TOO_LARGE` | PDF skripsi lebih dari 30 MB, atau file lain lebih dari 100 MB | Menampilkan pesannya |
+| 422 | `INVALID_PDF` | Di `/view`: PDF skripsi yang tersimpan tidak bisa dibuka, jadi tidak bisa diberi watermark | Menampilkan pesannya |
+| 429 | `TOO_MANY_ATTEMPTS` | 5 kali salah memasukkan kode email | Menawarkan kirim kode baru |
+| 429 | `RESEND_TOO_SOON` | Minta kode baru kurang dari 60 detik setelah yang terakhir | Menampilkan berapa lama harus menunggu (`details.retryAfterSeconds`) |
+| 500 | `INTERNAL_ERROR` | Error lain yang tidak terduga | Menampilkan tampilan error umum |
 
-## All endpoints at a glance
+## Semua endpoint
 
-| Method | Path | Who may call | Used by page | Priority |
+Ada 32 endpoint. Nama halaman ditulis sesuai nama halamannya di aplikasi.
+
+| Method | Path | Siapa yang boleh | Dipakai di halaman | Prioritas |
 | --- | --- | --- | --- | --- |
 | POST | `/auth/login` | Public | Login | P1 |
-| GET | `/auth/me` | Logged in | Every page (who is logged in, after a reload) | P1 |
+| GET | `/auth/me` | Sudah login | Semua halaman (siapa yang sedang login, setelah reload) | P1 |
 | POST | `/auth/register` | Public | Register | P1 |
 | POST | `/auth/verify-email` | Public | Enter code and choose a password | P1 |
 | POST | `/auth/resend-code` | Public | Enter code and choose a password | P1 |
 | PUT | `/auth/me/profile` | `STUDENT` | Fill in or edit profile | P1 |
 | POST | `/auth/forgot` | Public | Forgot password | P2 |
-| POST | `/auth/reset` | Public | Forgot password (code and new password) | P2 |
+| POST | `/auth/reset` | Public | Forgot password (kode dan password baru) | P2 |
 | GET | `/submissions/me` | `STUDENT` | Student dashboard, My submissions | P1 |
 | POST | `/submissions` | `STUDENT` | Upload artifact | P1 |
 | GET | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | PATCH | `/submissions/:id` | `STUDENT` (owner), `ADMIN` | Submission detail (resubmit), Review submission (edit metadata) | P1 |
 | POST | `/submissions/:id/files` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | DELETE | `/submissions/:id/files/:fileId` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
+| POST | `/submissions/:id/files/:fileId/replace` | `STUDENT` (owner) | Submission detail (resubmit) | P1 |
+| GET | `/submissions/:id/files/:fileId/view` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | GET | `/submissions/:id/files/:fileId/download` | `STUDENT` (owner), `ADMIN` | Submission detail, Review submission | P1 |
 | POST | `/submissions/:id/submit` | `STUDENT` (owner) | Upload artifact, Submission detail (resubmit) | P1 |
 | GET | `/admin/stats` | `ADMIN` | Admin dashboard | P1 |
@@ -118,23 +122,24 @@ Unless an endpoint says otherwise, lists are sorted newest first (`updatedAt`, o
 | PATCH | `/admin/users/:id/profile` | `ADMIN` | Correct a student's profile | P1 |
 | PATCH | `/submissions/:id/verify` | `ADMIN` | Review submission | P1 |
 | PATCH | `/submissions/:id/request-revision` | `ADMIN` | Review submission | P1 |
-| GET | `/admin/audit-logs` | `ADMIN` | Audit log, Review submission (history) | P2 |
+| GET | `/admin/audit-logs` | `ADMIN` | Audit log, Review submission (riwayat) | P2 |
 | POST | `/verification/check` | `FACULTY_ADMIN` | Check confirmation code | P1 |
 | PATCH | `/verification/:code/revoke` | `FACULTY_ADMIN` | Check confirmation code | P1 |
 | GET | `/verification/history` | `FACULTY_ADMIN` | Faculty dashboard | P2 |
-| GET | `/artifacts` | Public | Public repository search | P1 |
-| GET | `/artifacts/:id` | Public | Artifact detail | P1 |
-| GET | `/artifacts/:id/files/:fileId/download` | Public | Artifact detail | P1 |
-| GET | `/health` | Public | none (checks the backend is up; already built) | done |
+| GET | `/artifacts` | Sudah login | Repository search | P1 |
+| GET | `/artifacts/:id` | Sudah login | Artifact detail | P1 |
+| GET | `/artifacts/:id/files/:fileId/view` | Sudah login | Artifact detail | P1 |
+| GET | `/advisors` | Sudah login | Upload artifact, Submission detail (resubmit), Review submission (edit metadata) | P1 |
+| GET | `/health` | Public | tidak ada (cek bahwa backend jalan; sudah dibuat) | selesai |
 
-## Rules the backend enforces
+## Aturan yang dijaga backend
 
-### Submission states
+### Status submission
 
-Only these changes are allowed. Anything else answers `409 INVALID_STATE`. Each change, together with its audit
-log entry (and the confirmation code, when verifying), is saved in one `prisma.$transaction`.
+Hanya perubahan ini yang boleh. Perubahan lain dijawab `409 INVALID_STATE`. Setiap perubahan disimpan bersama entri
+audit log-nya (dan kode konfirmasi, saat verifikasi) dalam satu `prisma.$transaction`.
 
-| From | To | Who | Endpoint | Audit log `action` |
+| Dari | Ke | Siapa | Endpoint | `action` audit log |
 | --- | --- | --- | --- | --- |
 | `DRAFT` | `SUBMITTED` | `STUDENT` (owner) | `POST /submissions/:id/submit` | `STATUS_CHANGE` |
 | `NEED_REVISION` | `SUBMITTED` | `STUDENT` (owner) | `POST /submissions/:id/submit` | `STATUS_CHANGE` |
@@ -142,61 +147,109 @@ log entry (and the confirmation code, when verifying), is saved in one `prisma.$
 | `SUBMITTED` | `NEED_REVISION` | `ADMIN` | `PATCH /submissions/:id/request-revision` | `STATUS_CHANGE` |
 | `VERIFIED` | `REVOKED` | `FACULTY_ADMIN` | `PATCH /verification/:code/revoke` | `CODE_REVOKED` |
 
-- `REVOKED` is final.
-- `revisionNote` keeps the admin's latest note through the resubmission, so the admin can see what was asked for.
-  It is cleared when the submission is verified.
+- `REVOKED` itu final.
+- `revisionNote` menyimpan catatan terakhir dari admin sampai resubmit, jadi admin bisa melihat apa yang diminta.
+  Catatan ini dihapus saat submission diverifikasi.
+- Resubmit dari `NEED_REVISION` butuh `changeNote` (apa yang diubah mahasiswa, 1–1000 karakter). Yang terakhir
+  disimpan di submission sebagai `changeNote`, dan setiap catatan ada di entri audit `STATUS_CHANGE` milik resubmit
+  itu.
 
-### Who can see and download what
+### Siapa bisa melihat apa
 
-Only `VERIFIED` artifacts appear in the public repository (`/artifacts`). Other states, including `REVOKED`, answer
-`404` there.
+Tidak ada pengunjung tanpa login. Setiap endpoint repository (`/artifacts`) butuh login, role apa pun. Tanpa token
+jawabannya `401`. Hanya artefak `VERIFIED` yang muncul di sana. Status lain, termasuk `REVOKED`, dijawab `404`.
 
-| `accessPolicy` | Visitor (no token) | Logged in, any role | Owner or `ADMIN` |
-| --- | --- | --- | --- |
-| `PUBLIC` | Listed, can download | Listed, can download | Listed, can download |
-| `INTERNAL` | Listed, **cannot** download (`canDownload: false`, reason `LOGIN_REQUIRED`) | Listed, can download | Listed, can download |
-| `PRIVATE` | Not listed (`404`) | Not listed (`404`) | Listed, can download |
+| `accessPolicy` | Sudah login, role apa pun | Pemilik atau `ADMIN` |
+| --- | --- | --- |
+| `PUBLIC` | Muncul di list, bisa melihat PDF skripsi | Muncul di list, bisa melihat PDF skripsi |
+| `INTERNAL` | Muncul di list, bisa melihat PDF skripsi | Muncul di list, bisa melihat PDF skripsi |
+| `PRIVATE` | Tidak muncul (`404`) | Muncul di list, bisa melihat PDF skripsi |
 
-Separately, the owner and `ADMIN` can download a submission's files **in any state** through
-`/submissions/:id/files/:fileId/download`, because the admin has to read the files before verifying them
-(see open question 2).
+`PUBLIC` dan `INTERNAL` sekarang artinya sama (semua user yang login). Enum-nya tetap punya kedua nilai, jadi tidak
+perlu migration.
 
-### Files
+**File hanya bisa dilihat.** Tidak pernah ada download link yang diberikan:
+- Di repository, hanya file `DOCUMENT` (PDF skripsi) yang bisa dilihat, lewat
+  `GET /artifacts/:id/files/:fileId/view`. Backend sendiri yang mengirim PDF-nya. Kind file lain dijawab `403`.
+- Dataset, source code dan file lain hanya untuk pemilik dan `ADMIN`, di status apa pun, lewat
+  `GET /submissions/:id/files/:fileId/download`. Mereka juga bisa melihat PDF skripsi di status apa pun lewat
+  `GET /submissions/:id/files/:fileId/view`, karena admin harus membacanya sebelum memverifikasi.
 
-- **Max 100 MB per file** (100 × 1024 × 1024 = 104,857,600 bytes). Checked twice: against the size the browser
-  declares before uploading, and against the real size in MinIO when the student submits. A file over the limit
-  is deleted from MinIO and the request answers `413 FILE_TOO_LARGE`.
-- **At most 10 files per submission**, and **at least one `DOCUMENT`** before it can be submitted.
-- **Allowed file extensions** per kind (checked by extension, because browsers report file types inconsistently;
-  e.g. on Windows a `.zip` is often `application/x-zip-compressed`):
+**Setiap PDF yang dilihat diberi watermark.** Kedua endpoint view mengirim salinan yang sudah diberi watermark, tidak
+pernah file yang disimpan. Setiap halaman dapat teks miring dan agak transparan: "DIKE UGM · Repository Artefak TA",
+email orang yang melihat, dan tanggal serta jam dalam WIB (misalnya "26 Nov 2026 19:04 WIB"). Sama untuk setiap role.
+File di MinIO tidak pernah diubah, jadi checksum-nya tetap cocok. `GET /submissions/:id/files/:fileId/download`
+mengirim file asli, tanpa watermark. Kalau PDF yang tersimpan tidak bisa dibuka, `/view` menjawab `422 INVALID_PDF`,
+bukan mengirimnya tanpa watermark.
 
-  | `kind` | Allowed extensions |
+**Untuk frontend (Davi).** Tampilkan PDF dengan `react-pdf`, tanpa tombol download. Endpoint view butuh header
+`Authorization`, jadi berikan header itu ke react-pdf (`file={{ url, httpHeaders: { Authorization: `Bearer ${token}` } }}`)
+atau ambil isi file-nya lewat `src/api/` lalu berikan datanya ke react-pdf. `<a href>` atau `<iframe>` biasa tidak
+mengirim token.
+
+### File
+
+- **Ukuran maksimal per file:** 30 MB untuk PDF skripsi (`DOCUMENT`, 30 × 1024 × 1024 = 31.457.280 byte), dan
+  100 MB untuk `DATASET`, `SOURCE_CODE` dan `OTHER` (100 × 1024 × 1024 = 104.857.600 byte). Dicek terhadap ukuran
+  yang dikirim browser sebelum upload, terhadap ukuran asli di MinIO saat mahasiswa submit, dan terhadap ukuran asli
+  PDF baru saat mengganti PDF lama. File yang melewati batas dihapus dari MinIO dan request-nya dijawab
+  `413 FILE_TOO_LARGE`, dengan pesan yang menyebut batasnya: "The thesis PDF can be at most 30 MB." atau
+  "A DATASET file can be at most 100 MB." (dengan kind file-nya).
+- **PDF skripsi harus bisa dibuka.** Saat submit dan saat mengganti PDF lama, backend membuka PDF-nya. PDF yang
+  bukan PDF asli, rusak, atau dikunci password dihapus dari MinIO dan database, dan request-nya dijawab
+  `400 INVALID_PDF`: "The thesis PDF can't be opened. It may be damaged or password-protected. Upload it
+  again."
+- **Maksimal 10 file per submission**, dan **tepat satu `DOCUMENT`** (PDF skripsi) sebelum bisa di-submit.
+  PDF kedua dijawab `400 VALIDATION_ERROR` saat submit. Saat revisi, ganti PDF lama saja.
+- **Ekstensi file yang boleh** per kind (dicek dari ekstensi, karena browser melaporkan tipe file dengan tidak
+  konsisten. Misalnya di Windows, `.zip` sering jadi `application/x-zip-compressed`):
+
+  | `kind` | Ekstensi yang boleh |
   | --- | --- |
   | `DOCUMENT` | `.pdf` |
   | `DATASET` | `.csv`, `.json`, `.xlsx`, `.zip` |
   | `SOURCE_CODE` | `.zip`, `.tar.gz`, `.tgz` |
   | `OTHER` | `.pdf`, `.zip`, `.png`, `.jpg`, `.jpeg`, `.mp4` |
 
-- The server makes the storage key: `submissions/<submissionId>/<uuid>-<fileName>`.
-- Upload and download links are MinIO presigned URLs that are valid for **10 minutes**.
-- The SHA-256 `checksum` is computed by the backend when the student submits. Until then it is `null`.
+- Server yang membuat storage key: `submissions/<submissionId>/<uuid>-<fileName>`.
+- File disimpan terenkripsi (SSE-S3, AES-256, enkripsi default bucket di MinIO). Tidak ada yang berubah untuk
+  frontend: upload dan view bekerja sama seperti biasa.
+- Upload link adalah presigned URL dari MinIO yang berlaku **10 menit**. Tidak ada download link: backend sendiri
+  yang mengirim file (lihat [Siapa bisa melihat apa](#siapa-bisa-melihat-apa)).
+- `checksum` SHA-256 dihitung backend saat mahasiswa submit. Sebelum itu nilainya `null`.
 
-### Upload flow, step by step
+### Alur upload, langkah demi langkah
 
-1. `POST /submissions` creates a `DRAFT` with the metadata.
-2. For each file, `POST /submissions/:id/files` checks the name, kind and size, and answers with a presigned upload URL.
-3. The browser `PUT`s the file straight to that URL, with the `Content-Type` header from step 2.
-   The file never passes through the backend.
-4. `POST /submissions/:id/submit` checks every file really is in MinIO and under 100 MB, stores the checksums, and
-   changes the state to `SUBMITTED`.
+1. `POST /submissions` membuat `DRAFT` dengan metadata-nya.
+2. Untuk setiap file, `POST /submissions/:id/files` mengecek nama, kind dan ukuran, lalu menjawab dengan presigned upload URL.
+3. Browser mengirim file langsung ke URL itu dengan `PUT`, dengan header `Content-Type` dari langkah 2.
+   File tidak pernah lewat backend.
+4. `POST /submissions/:id/submit` mengecek bahwa setiap file benar-benar ada di MinIO dan di bawah batas ukurannya,
+   menyimpan checksum, lalu mengubah status menjadi `SUBMITTED`.
 
-## Shared objects
+### Alur revisi, langkah demi langkah
 
-These are the shapes that several endpoints return. The endpoint examples below use them in full.
+Kalau admin mengembalikan submission (`NEED_REVISION`), mahasiswa memperbaiki PDF skripsi dan mengirimnya lagi.
+Mengganti PDF itu opsional (perbaikannya bisa hanya di metadata, dengan `PATCH /submissions/:id`, yang tidak
+berubah). Catatan perubahan tidak opsional.
 
-**User.** Returned by login and `/auth/me`. `studentNumber` and `programme` are `null` for non-students. For a
-student, `name`, `studentNumber` and `programme` are `null` until the profile is filled in. `profileComplete` is
-worked out by the backend: always `true` for non-students; for students, `true` once all three fields are filled in.
+1. `POST /submissions/:id/files` dengan `kind: "DOCUMENT"` dan `.pdf` yang baru: dijawab dengan id file baru dan
+   upload link, sama seperti alur upload.
+2. Browser mengirim PDF baru ke link itu dengan `PUT`.
+3. `POST /submissions/:id/files/<old PDF id>/replace` dengan `{ "newFileId": "<new PDF id>" }`: PDF baru mengambil
+   tempat PDF lama. PDF lama dihapus dari MinIO, dan entri audit `FILE_REPLACED` menyimpan nama file dan checksum
+   keduanya.
+4. `POST /submissions/:id/submit` dengan `{ "changeNote": "..." }`: kembali ke `SUBMITTED`. Admin melihat catatan
+   itu di submission (`changeNote`) dan di riwayatnya.
+
+## Objek bersama
+
+Ini bentuk data yang dikembalikan oleh beberapa endpoint. Contoh endpoint di bawah memakainya secara lengkap.
+
+**User.** Dikembalikan oleh login dan `/auth/me`. `studentNumber` dan `programme` bernilai `null` untuk yang bukan
+mahasiswa. Untuk mahasiswa, `name`, `studentNumber` dan `programme` bernilai `null` sampai profil diisi.
+`profileComplete` dihitung oleh backend: selalu `true` untuk yang bukan mahasiswa. Untuk mahasiswa, `true` kalau
+ketiga field itu sudah diisi.
 
 ```json
 {
@@ -210,7 +263,7 @@ worked out by the backend: always `true` for non-students; for students, `true` 
 }
 ```
 
-**ArtifactFile.** One uploaded file.
+**ArtifactFile.** Satu file yang sudah di-upload.
 
 ```json
 {
@@ -224,8 +277,10 @@ worked out by the backend: always `true` for non-students; for students, `true` 
 }
 ```
 
-**Submission.** The full record, as the owner or an admin sees it. `confirmationCode` is `null` until the
-submission is verified.
+**Submission.** Data lengkap, seperti yang dilihat pemilik atau admin. `confirmationCode` bernilai `null` sampai
+submission diverifikasi. `changeNote` bernilai `null` sampai mahasiswa resubmit setelah diminta revisi.
+`submittedAt` adalah waktu mahasiswa pertama kali mengirimnya untuk direview. Nilainya `null` untuk draft dan tetap
+sama saat resubmit. `SubmissionSummary` juga punya field ini.
 
 ```json
 {
@@ -238,6 +293,7 @@ submission is verified.
   "status": "VERIFIED",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -262,12 +318,13 @@ submission is verified.
     "createdAt": "2026-09-20T02:15:44.000Z",
     "revokedAt": null
   },
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-20T02:15:44.000Z"
 }
 ```
 
-**SubmissionSummary.** One row in a list. Admin lists add `student`.
+**SubmissionSummary.** Satu baris di list. List admin menambahkan `student`.
 
 ```json
 {
@@ -277,13 +334,14 @@ submission is verified.
   "status": "SUBMITTED",
   "accessPolicy": "PUBLIC",
   "fileCount": 2,
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:32:00.000Z"
 }
 ```
 
-**Artifact.** A verified submission as the public repository shows it. It has no email, NIM or confirmation code.
-`downloadBlockedReason` is `null` when `canDownload` is `true`, otherwise `LOGIN_REQUIRED`.
+**Artifact.** Submission terverifikasi seperti yang ditampilkan repository. Tidak ada email, NIM atau kode
+konfirmasi. `files` berisi semua file, tapi hanya file `DOCUMENT` yang bisa dilihat oleh user lain.
 
 ```json
 {
@@ -306,13 +364,11 @@ submission is verified.
       "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
       "uploadedAt": "2026-09-18T07:20:11.000Z"
     }
-  ],
-  "canDownload": false,
-  "downloadBlockedReason": "LOGIN_REQUIRED"
+  ]
 }
 ```
 
-`verifiedAt` is the confirmation code's `createdAt`; the schema has no separate column for it.
+`verifiedAt` adalah `createdAt` milik kode konfirmasi. Skema tidak punya kolom terpisah untuk ini.
 
 ---
 
@@ -320,9 +376,9 @@ submission is verified.
 
 ### POST /auth/login
 
-**Who:** Public · **Page:** Login · **P1**
+**Siapa:** Public · **Halaman:** Login · **P1**
 
-Checks the email and password (bcrypt) and returns a token plus the user.
+Mengecek email dan password (bcrypt), lalu mengembalikan token dan data user.
 
 Request:
 
@@ -351,14 +407,14 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (email or password empty), `401 INVALID_CREDENTIALS`. The same error is used for
-"no such email", "wrong password" and "email not verified yet" (that account has no password yet).
+Error: `400 VALIDATION_ERROR` (email atau password kosong), `401 INVALID_CREDENTIALS`. Error yang sama dipakai untuk
+"email tidak ada", "password salah" dan "email belum diverifikasi" (akun itu belum punya password).
 
 ### GET /auth/me
 
-**Who:** Logged in · **Page:** all (the frontend calls it on start-up to restore the session) · **P1**
+**Siapa:** Sudah login · **Halaman:** semua (frontend memanggilnya saat start untuk mengembalikan sesi) · **P1**
 
-Request: `GET /auth/me` with the `Authorization` header. No body.
+Request: `GET /auth/me` dengan header `Authorization`. Tanpa body.
 
 Response `200 OK`:
 
@@ -376,20 +432,21 @@ Response `200 OK`:
 }
 ```
 
-Errors: `401 UNAUTHENTICATED`.
+Error: `401 UNAUTHENTICATED`.
 
 ### POST /auth/register
 
-**Who:** Public · **Page:** Register · **P1**
+**Siapa:** Public · **Halaman:** Register · **P1**
 
-Starts a student account and emails a 6-digit code. It takes only the email; the password comes later, with the
-code. Only addresses ending in `@mail.ugm.ac.id` are accepted, and the role is always `STUDENT`. Any other field in
-the body is ignored. Emails are trimmed and lower-cased.
+Memulai akun mahasiswa dan mengirim kode 6 digit lewat email. Endpoint ini hanya menerima email. Password menyusul
+nanti, bersama kodenya. Hanya alamat yang berakhiran `@mail.ugm.ac.id` yang diterima, dan role-nya selalu `STUDENT`.
+Field lain di body diabaikan. Spasi di awal dan akhir email dihapus, dan email diubah ke huruf kecil.
 
-- A new email answers `201` and creates an unverified account with no password.
-- An email with an unverified account answers `200` with a new code, as long as 60 seconds have passed since the
-  last one. The old code stops working.
-- If the email fails to send, the account is kept, `emailSent` is `false`, and a new code can be requested at once.
+- Email baru dijawab `201` dan membuat akun yang belum terverifikasi, tanpa password.
+- Email yang punya akun belum terverifikasi dijawab `200` dengan kode baru, asalkan sudah lewat 60 detik sejak kode
+  terakhir. Kode lama tidak berlaku lagi.
+- Kalau email gagal dikirim, akunnya tetap disimpan, `emailSent` bernilai `false`, dan kode baru bisa langsung
+  diminta.
 
 Request:
 
@@ -399,7 +456,7 @@ Request:
 }
 ```
 
-Response `201 Created` (or `200 OK`):
+Response `201 Created` (atau `200 OK`):
 
 ```json
 {
@@ -409,8 +466,8 @@ Response `201 Created` (or `200 OK`):
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (not a `@mail.ugm.ac.id` address), `409 EMAIL_ALREADY_REGISTERED` (a verified
-account has this email), `429 RESEND_TOO_SOON`:
+Error: `400 VALIDATION_ERROR` (bukan alamat `@mail.ugm.ac.id`), `409 EMAIL_ALREADY_REGISTERED` (sudah ada akun
+terverifikasi dengan email ini), `429 RESEND_TOO_SOON`:
 
 ```json
 {
@@ -424,11 +481,11 @@ account has this email), `429 RESEND_TOO_SOON`:
 
 ### POST /auth/verify-email
 
-**Who:** Public · **Page:** Enter code and choose a password · **P1**
+**Siapa:** Public · **Halaman:** Enter code and choose a password · **P1**
 
-Checks the code. If it is right, this sets the password and activates the account, and the student can then log
-in. The code lasts 15 minutes and works once, and only its hash is stored. The password must be 8 to 72 bytes.
-A badly formatted code or an invalid password is refused without using up an attempt.
+Mengecek kode. Kalau benar, endpoint ini mengatur password dan mengaktifkan akun, lalu mahasiswa bisa login. Kode
+berlaku 15 menit dan hanya bisa dipakai sekali, dan hanya hash-nya yang disimpan. Password harus 8 sampai 72 byte.
+Kode dengan format yang salah atau password yang tidak valid ditolak tanpa memakai jatah percobaan.
 
 Request:
 
@@ -448,9 +505,10 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (code isn't 6 digits, or invalid password), `400 VERIFICATION_CODE_EXPIRED`,
-`429 TOO_MANY_ATTEMPTS` (5 wrong codes; a new code resets this), and `400 INVALID_VERIFICATION_CODE`.
-`details.attemptsLeft` says how many tries remain, or `details` is `null` if the email has no active code:
+Error: `400 VALIDATION_ERROR` (kode bukan 6 digit, atau password tidak valid), `400 VERIFICATION_CODE_EXPIRED`,
+`429 TOO_MANY_ATTEMPTS` (5 kali kode salah; kode baru mengulang hitungan ini), dan `400 INVALID_VERIFICATION_CODE`.
+`details.attemptsLeft` menyebut sisa percobaan, atau `details` bernilai `null` kalau email itu tidak punya kode
+aktif:
 
 ```json
 {
@@ -464,11 +522,11 @@ Errors: `400 VALIDATION_ERROR` (code isn't 6 digits, or invalid password), `400 
 
 ### POST /auth/resend-code
 
-**Who:** Public · **Page:** Enter code and choose a password · **P1**
+**Siapa:** Public · **Halaman:** Enter code and choose a password · **P1**
 
-Emails a new code to an unverified account, at most once every 60 seconds. The old code stops working and the
-count of wrong attempts starts again. The answer is the same if the email is unknown or already verified, and
-nothing is sent then.
+Mengirim kode baru lewat email ke akun yang belum terverifikasi, paling sering sekali setiap 60 detik. Kode lama
+tidak berlaku lagi dan hitungan percobaan salah mulai dari awal. Jawabannya sama kalau email tidak dikenal atau
+sudah terverifikasi, dan dalam kasus itu tidak ada yang dikirim.
 
 Request:
 
@@ -486,16 +544,16 @@ Response `202 Accepted`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (not an email address), `429 RESEND_TOO_SOON`.
+Error: `400 VALIDATION_ERROR` (bukan alamat email), `429 RESEND_TOO_SOON`.
 
 ### PUT /auth/me/profile
 
-**Who:** `STUDENT` · **Page:** Fill in or edit profile · **P1**
+**Siapa:** `STUDENT` · **Halaman:** Fill in or edit profile · **P1**
 
-Saves the student's profile. All three fields are required. A student must do this after first logging in, before
-uploading, and can repeat it until their first submission. That is the moment any of their submissions leaves
-`DRAFT`; after that only an admin can change it. The NIM format is `YY/NNNNNN/XX/NNNNN`, with any two capital
-letters for the faculty.
+Menyimpan profil mahasiswa. Ketiga field wajib diisi. Mahasiswa harus melakukan ini setelah login pertama, sebelum
+upload, dan bisa mengulanginya sampai submission pertamanya. Submission pertama artinya saat salah satu
+submission-nya keluar dari `DRAFT`. Setelah itu hanya admin yang bisa mengubah profilnya. Format NIM adalah
+`YY/NNNNNN/XX/NNNNN`, dengan dua huruf besar apa pun untuk fakultas.
 
 Request:
 
@@ -523,16 +581,17 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR`, `401`, `403`, `409 PROFILE_LOCKED`.
+Error: `400 VALIDATION_ERROR`, `401`, `403`, `409 PROFILE_LOCKED`.
 
 ### POST /auth/forgot
 
-**Who:** Public · **Page:** Forgot password · **P2**
+**Siapa:** Public · **Halaman:** Forgot password · **P2**
 
-Emails a 6-digit code to reset the password, if the address has a verified account. The code works the same
-way as the registration code: it lasts 15 minutes, works once, allows 5 wrong tries, and only its hash is stored.
-A new code can be sent at most once every 60 seconds. The answer is the same whether or not the email exists, is
-verified, or asked less than 60 seconds ago; in those cases nothing is sent.
+Mengirim kode 6 digit lewat email untuk reset password, kalau alamat itu punya akun terverifikasi. Kodenya bekerja
+sama seperti kode registrasi: berlaku 15 menit, hanya bisa dipakai sekali, boleh salah 5 kali, dan hanya hash-nya
+yang disimpan. Kode baru paling sering dikirim sekali setiap 60 detik. Jawabannya sama, entah email itu ada atau
+tidak, sudah terverifikasi atau belum, atau baru minta kurang dari 60 detik yang lalu. Dalam kasus itu tidak ada
+yang dikirim.
 
 Request:
 
@@ -550,14 +609,14 @@ Response `202 Accepted`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (not an email address).
+Error: `400 VALIDATION_ERROR` (bukan alamat email).
 
 ### POST /auth/reset
 
-**Who:** Public · **Page:** Forgot password (second step: code and new password) · **P2**
+**Siapa:** Public · **Halaman:** Forgot password (langkah kedua: kode dan password baru) · **P2**
 
-Checks the code from `POST /auth/forgot`, sets the new password and uses up the code. The password must be 8 to
-72 bytes, as at registration.
+Mengecek kode dari `POST /auth/forgot`, mengatur password baru, dan menghabiskan kodenya. Password harus 8 sampai
+72 byte, sama seperti saat registrasi.
 
 Request:
 
@@ -577,20 +636,20 @@ Response `200 OK`:
 }
 ```
 
-Errors: the same as `POST /auth/verify-email`: `400 VALIDATION_ERROR` (code isn't 6 digits, or invalid
-password; `details.newPassword`), `400 INVALID_VERIFICATION_CODE` (with `details.attemptsLeft`),
+Error: sama seperti `POST /auth/verify-email`: `400 VALIDATION_ERROR` (kode bukan 6 digit, atau password tidak
+valid; `details.newPassword`), `400 INVALID_VERIFICATION_CODE` (dengan `details.attemptsLeft`),
 `400 VERIFICATION_CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS`.
 
 ---
 
-## Student submissions
+## Submission mahasiswa
 
 ### GET /submissions/me
 
-**Who:** `STUDENT` · **Pages:** Student dashboard, My submissions · **P1**
+**Siapa:** `STUDENT` · **Halaman:** Student dashboard, My submissions · **P1**
 
-The caller's own submissions, newest first. Not paged, because a student has only a few.
-Optional filters: `status` (one state) and `q` (searches the title).
+Submission milik pemanggil sendiri, dari yang terbaru. Tidak dibagi per halaman, karena mahasiswa hanya punya
+sedikit submission. Filter opsional: `status` (satu status) dan `q` (mencari di judul).
 
 Request: `GET /submissions/me?status=NEED_REVISION`
 
@@ -606,6 +665,7 @@ Response `200 OK`:
       "status": "NEED_REVISION",
       "accessPolicy": "INTERNAL",
       "fileCount": 1,
+      "submittedAt": "2026-08-22T03:40:00.000Z",
       "createdAt": "2026-08-21T03:40:00.000Z",
       "updatedAt": "2026-08-25T09:12:30.000Z"
     }
@@ -613,14 +673,15 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (unknown status), `401`, `403`.
+Error: `400 VALIDATION_ERROR` (status tidak dikenal), `401`, `403`.
 
 ### POST /submissions
 
-**Who:** `STUDENT` · **Page:** Upload artifact · **P1**
+**Siapa:** `STUDENT` · **Halaman:** Upload artifact · **P1**
 
-Creates a `DRAFT` owned by the caller. `abstract` may be `null`; `keywords` may be empty.
-`accessPolicy` defaults to `INTERNAL` if left out.
+Membuat `DRAFT` milik pemanggil. `abstract` boleh `null`. `keywords` boleh kosong.
+`accessPolicy` default-nya `INTERNAL` kalau tidak dikirim. `advisor` wajib, dan harus persis salah satu nama dari
+[`GET /advisors`](#get-advisors).
 
 Request:
 
@@ -630,12 +691,12 @@ Request:
   "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
   "keywords": ["tangible interfaces", "climate data", "collaboration"],
   "year": 2026,
-  "advisor": "Dr. Budi Santoso",
+  "advisor": "Prof. Budi Santoso",
   "accessPolicy": "PUBLIC"
 }
 ```
 
-Response `201 Created`: the new Submission.
+Response `201 Created`: Submission yang baru.
 
 ```json
 {
@@ -644,10 +705,11 @@ Response `201 Created`: the new Submission.
   "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
   "keywords": ["tangible interfaces", "climate data", "collaboration"],
   "year": 2026,
-  "advisor": "Dr. Budi Santoso",
+  "advisor": "Prof. Budi Santoso",
   "status": "DRAFT",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -657,21 +719,23 @@ Response `201 Created`: the new Submission.
   },
   "files": [],
   "confirmationCode": null,
+  "submittedAt": null,
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:05:02.000Z"
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (title, year or advisor missing; year outside 2000–2100; unknown access policy),
-`401`, `403`, `403 PROFILE_INCOMPLETE` (the student hasn't filled in their profile).
+Error: `400 VALIDATION_ERROR` (judul, tahun atau pembimbing kosong; tahun di luar 2000–2100; access policy tidak
+dikenal), `400 INVALID_ADVISOR` (pembimbing tidak ada di daftar), `401`, `403`, `403 PROFILE_INCOMPLETE` (mahasiswa
+belum mengisi profilnya).
 
 ### GET /submissions/:id
 
-**Who:** `STUDENT` (owner), `ADMIN` · **Pages:** Submission detail, Review submission · **P1**
+**Siapa:** `STUDENT` (owner), `ADMIN` · **Halaman:** Submission detail, Review submission · **P1**
 
 Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382`
 
-Response `200 OK`: the Submission. This example is a student's submission that was sent back for revision:
+Response `200 OK`: Submission-nya. Contoh ini adalah submission mahasiswa yang dikembalikan untuk revisi:
 
 ```json
 {
@@ -684,6 +748,7 @@ Response `200 OK`: the Submission. This example is a student's submission that w
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -703,21 +768,27 @@ Response `200 OK`: the Submission. This example is a student's submission that w
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-25T09:12:30.000Z"
 }
 ```
 
-Errors: `401`, `403 FORBIDDEN` (another student's submission, or a `FACULTY_ADMIN`), `404 NOT_FOUND`.
+Error: `401`, `403 FORBIDDEN` (submission milik mahasiswa lain, atau pemanggilnya `FACULTY_ADMIN`),
+`404 NOT_FOUND`.
 
 ### PATCH /submissions/:id
 
-**Who:** `STUDENT` (owner) when the state is `DRAFT` or `NEED_REVISION`; `ADMIN` when it is `SUBMITTED`,
-`NEED_REVISION` or `VERIFIED` · **Pages:** Submission detail (resubmit), Review submission (edit metadata) · **P1**
+**Siapa:** `STUDENT` (owner) saat statusnya `DRAFT` atau `NEED_REVISION`; `ADMIN` saat statusnya `SUBMITTED`,
+`NEED_REVISION` atau `VERIFIED` · **Halaman:** Submission detail (resubmit), Review submission (edit metadata) · **P1**
 
-Changes metadata. Send only the fields that change: `title`, `abstract`, `keywords`, `year`, `advisor`,
-`accessPolicy`. It never changes the state. An admin edit writes a `METADATA_EDIT` audit log entry listing the old
-and new values.
+Mengubah metadata. Kirim hanya field yang berubah: `title`, `abstract`, `keywords`, `year`, `advisor`,
+`accessPolicy`. Endpoint ini tidak pernah mengubah status. Edit oleh admin menulis entri audit log `METADATA_EDIT`
+yang berisi nilai lama dan nilai baru.
+
+`advisor` yang baru harus persis salah satu nama dari [`GET /advisors`](#get-advisors). Kalau `advisor` yang dikirim
+sama dengan yang sudah tersimpan, nilainya diterima tanpa dicek. Jadi submission lama yang pembimbingnya tidak ada di
+daftar tetap bisa diedit tanpa mengganti pembimbingnya.
 
 Request:
 
@@ -728,7 +799,7 @@ Request:
 }
 ```
 
-Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`).
+Response `200 OK`: Submission yang sudah di-update (bentuknya sama seperti `GET /submissions/:id`).
 
 ```json
 {
@@ -741,6 +812,7 @@ Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`)
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -760,20 +832,21 @@ Response `200 OK`: the updated Submission (same shape as `GET /submissions/:id`)
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-26T01:03:12.000Z"
 }
 ```
 
-Errors: `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 INVALID_STATE` (e.g. a student editing while it is
-`SUBMITTED`).
+Error: `400 VALIDATION_ERROR`, `400 INVALID_ADVISOR` (pembimbing baru tidak ada di daftar), `401`, `403`, `404`,
+`409 INVALID_STATE` (misalnya mahasiswa mengedit saat statusnya `SUBMITTED`).
 
 ### POST /submissions/:id/files
 
-**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail · **P1**
+**Siapa:** `STUDENT` (owner), status `DRAFT` atau `NEED_REVISION` · **Halaman:** Upload artifact, Submission detail · **P1**
 
-Checks the file's name, kind and declared size, saves the file record (with `checksum: null`) and returns a
-presigned upload URL. `mimeType` is the browser's `file.type`, or `application/octet-stream` when that is empty.
+Mengecek nama file, kind dan ukuran yang dikirim, menyimpan data file (dengan `checksum: null`), lalu mengembalikan
+presigned upload URL. `mimeType` adalah `file.type` dari browser, atau `application/octet-stream` kalau itu kosong.
 
 Request:
 
@@ -808,59 +881,109 @@ Response `201 Created`:
 }
 ```
 
-The browser then sends the file with `PUT <upload.url>`, the `upload.headers` and the raw file as the body (no
-`Authorization` header). MinIO answers `200` with an empty body.
+Setelah itu browser mengirim file dengan `PUT <upload.url>`, dengan `upload.headers` dan isi file mentah sebagai
+body (tanpa header `Authorization`). MinIO menjawab `200` dengan body kosong.
 
-Errors: `400 VALIDATION_ERROR` (more than 10 files), `400 UNSUPPORTED_FILE_TYPE`, `401`, `403`, `404`,
+Error: `400 VALIDATION_ERROR` (lebih dari 10 file), `400 UNSUPPORTED_FILE_TYPE`, `401`, `403`, `404`,
 `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
 
 ### DELETE /submissions/:id/files/:fileId
 
-**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail · **P1**
+**Siapa:** `STUDENT` (owner), status `DRAFT` atau `NEED_REVISION` · **Halaman:** Upload artifact, Submission detail · **P1**
 
-Removes a file (e.g. the wrong one was uploaded, or a revision replaces it) from the database and from MinIO.
+Menghapus file (misalnya karena salah upload) dari database dan dari MinIO. Untuk menukar PDF skripsi saat revisi,
+pakai [replace](#post-submissionsidfilesfileidreplace), yang mencatat pertukarannya.
 
 Request: `DELETE /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15`
 
-Response `204 No Content`, with no body.
+Response `204 No Content`, tanpa body.
 
-Errors: `401`, `403`, `404`, `409 INVALID_STATE`.
+Error: `401`, `403`, `404`, `409 INVALID_STATE`.
+
+### GET /submissions/:id/files/:fileId/view
+
+**Siapa:** `STUDENT` (owner), `ADMIN`, status apa pun · **Halaman:** Submission detail, Review submission · **P1**
+
+Menampilkan file `DOCUMENT` (PDF skripsi) di halaman, dengan watermark di setiap halaman PDF (email orang yang
+melihat dan jamnya dalam WIB). Jawabannya adalah PDF itu sendiri, bukan JSON, dengan header
+`Content-Type: application/pdf`, `Content-Disposition: inline` dan `Cache-Control: no-store`. `Content-Length`
+adalah ukuran salinan yang sudah diberi watermark. Tampilkan dengan react-pdf (lihat
+[Siapa bisa melihat apa](#siapa-bisa-melihat-apa)).
+
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
+
+Response `200 OK`: PDF yang sudah diberi watermark.
+
+Error: `401`, `403` (bukan pemilik, atau bukan `DOCUMENT`), `404`, `422 INVALID_PDF` (PDF yang tersimpan tidak bisa
+dibuka, jadi tidak dikirim).
 
 ### GET /submissions/:id/files/:fileId/download
 
-**Who:** `STUDENT` (owner), `ADMIN`, any state · **Pages:** Submission detail, Review submission · **P1**
+**Siapa:** `STUDENT` (owner), `ADMIN`, status apa pun · **Halaman:** Submission detail, Review submission · **P1**
 
-Returns a 10-minute download link. The answer is JSON rather than a redirect, so the frontend can send the
-`Authorization` header and then open the link. The link makes the browser save the file under its original name.
+File apa pun dari submission itu (dataset, source code, ...). Jawabannya adalah file itu sendiri, bukan JSON, dengan
+`Content-Disposition: attachment` (browser menyimpannya dengan nama aslinya) dan `Cache-Control: no-store`.
+Backend mengirimnya langsung dari MinIO, jadi tidak ada link yang diberikan. Karena butuh header `Authorization`,
+frontend mengambilnya lewat `src/api/` lalu menyimpan hasilnya sebagai file.
 
-Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+Request: `GET /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/b92e4d6f-1c83-4a57-9e0d-3f6b8a2c7e15/download`
 
-Response `200 OK`:
+Response `200 OK`: file-nya.
+
+Error: `401`, `403`, `404`.
+
+### POST /submissions/:id/files/:fileId/replace
+
+**Siapa:** `STUDENT` (owner), status `NEED_REVISION` · **Halaman:** Submission detail (resubmit) · **P1**
+
+Mengganti PDF skripsi `:fileId` dengan PDF baru yang sudah ditambahkan dan di-upload (langkah 1–2 di
+[alur revisi](#alur-revisi-langkah-demi-langkah)). Keduanya harus file `DOCUMENT` dari submission ini. Backend:
+
+1. Mengecek bahwa PDF baru benar-benar ada di MinIO, di bawah 30 MB, dan bisa dibuka (yang gagal dihapus).
+2. Menyimpan ukuran asli dan checksum SHA-256-nya.
+3. Dalam satu transaction: menghapus file lama, dan menulis entri audit `FILE_REPLACED` dengan nama file dan
+   checksum keduanya. Setelah itu menghapus file lama dari MinIO.
+
+Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/replace`
 
 ```json
 {
-  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=def456",
-  "fileName": "skripsi-maya-chen.pdf",
-  "expiresAt": "2026-09-19T03:10:00.000Z"
+  "newFileId": "c4d8e2a1-6f3b-4c9e-8a7d-2b5f0e1c9d36"
 }
 ```
 
-Errors: `401`, `403`, `404`.
+Response `200 OK`: Submission yang sudah di-update, masih `NEED_REVISION`, hanya dengan PDF yang baru.
+
+Error: `400 VALIDATION_ERROR` (bukan dua file `DOCUMENT` yang berbeda), `400 FILE_NOT_UPLOADED` (PDF baru tidak ada
+di storage), `400 INVALID_PDF` (PDF baru tidak bisa dibuka; file itu dihapus dan PDF lama tetap ada), `401`, `403`,
+`404`, `409 INVALID_STATE` (bukan `NEED_REVISION`), `413 FILE_TOO_LARGE`.
 
 ### POST /submissions/:id/submit
 
-**Who:** `STUDENT` (owner), state `DRAFT` or `NEED_REVISION` · **Pages:** Upload artifact, Submission detail (resubmit) · **P1**
+**Siapa:** `STUDENT` (owner), status `DRAFT` atau `NEED_REVISION` · **Halaman:** Upload artifact, Submission detail (resubmit) · **P1**
 
-Sends the submission for review. The backend:
+Mengirim submission untuk direview. Backend:
 
-1. Checks there is at least one `DOCUMENT` file.
-2. Checks every file is really in MinIO and under 100 MB (an oversized file is deleted).
-3. Saves each file's real size and SHA-256 checksum.
-4. Changes the state to `SUBMITTED` and writes the audit log entry.
+1. Dari `NEED_REVISION`: mengecek `changeNote` (wajib, 1–1000 karakter setelah spasi di awal dan akhir dihapus).
+   Dari `DRAFT` tidak perlu catatan, dan catatan yang dikirim diabaikan.
+2. Mengecek bahwa ada tepat satu file `DOCUMENT`.
+3. Mengecek bahwa setiap file benar-benar ada di MinIO dan di bawah batas ukurannya: 30 MB untuk PDF, 100 MB untuk
+   file lain (file yang terlalu besar dihapus).
+4. Mengecek bahwa PDF skripsi bisa dibuka (kalau tidak, file itu dihapus dan jawabannya `400 INVALID_PDF`).
+5. Menyimpan ukuran asli dan checksum SHA-256 setiap file, dan `changeNote`. Saat submit pertama, backend juga
+   mengisi `submittedAt`. Resubmit tidak mengubahnya.
+6. Mengubah status menjadi `SUBMITTED` dan menulis entri audit log (dengan `details.changeNote` saat resubmit).
 
-Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`, with no body.
+Request: `POST /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/submit`. Pertama kali, tanpa body. Setelah diminta
+revisi:
 
-Response `200 OK`: the updated Submission.
+```json
+{
+  "changeNote": "Uploaded the full PDF with the signed approval page."
+}
+```
+
+Response `200 OK`: Submission yang sudah di-update.
 
 ```json
 {
@@ -873,6 +996,7 @@ Response `200 OK`: the updated Submission.
   "status": "SUBMITTED",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -901,13 +1025,25 @@ Response `200 OK`: the updated Submission.
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-09-18T07:32:00.000Z",
   "createdAt": "2026-09-18T07:05:02.000Z",
   "updatedAt": "2026-09-18T07:32:00.000Z"
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (no `DOCUMENT` file), `400 FILE_NOT_UPLOADED` (`details` lists the file ids that
-aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
+Error: `400 VALIDATION_ERROR` (tidak ada `changeNote` saat resubmit, tidak ada file `DOCUMENT`, atau lebih dari
+satu), `400 FILE_NOT_UPLOADED` (`details` berisi id file yang tidak ada di storage), `400 INVALID_PDF` (PDF skripsi
+tidak bisa dibuka; file itu dihapus), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARGE`.
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Only one PDF is allowed. Replace the old PDF instead of adding another.",
+    "details": { "files": "Only one DOCUMENT file (PDF) is allowed. Replace the old one." }
+  }
+}
+```
 
 ```json
 {
@@ -925,9 +1061,9 @@ aren't in storage), `401`, `403`, `404`, `409 INVALID_STATE`, `413 FILE_TOO_LARG
 
 ### GET /admin/stats
 
-**Who:** `ADMIN` · **Page:** Admin dashboard · **P1**
+**Siapa:** `ADMIN` · **Halaman:** Admin dashboard · **P1**
 
-Counts of submissions in each state. `total` is the sum of all five.
+Jumlah submission di setiap status. `total` adalah jumlah dari kelimanya.
 
 Request: `GET /admin/stats`
 
@@ -946,17 +1082,19 @@ Response `200 OK`:
 }
 ```
 
-Errors: `401`, `403`.
+Error: `401`, `403`.
 
 ### GET /admin/submissions
 
-**Who:** `ADMIN` · **Pages:** Submission queue, Admin dashboard ("recent submissions": `?pageSize=5`) · **P1**
+**Siapa:** `ADMIN` · **Halaman:** Submission queue, Admin dashboard ("recent submissions": `?pageSize=5`) · **P1**
 
-Paged. Drafts are never shown (the student hasn't sent them yet). Optional filters:
-- `status`: `SUBMITTED`, `NEED_REVISION`, `VERIFIED` or `REVOKED`
-- `q`: searches the title, the student's name and the NIM
+Dibagi per halaman. Draft tidak pernah ditampilkan (mahasiswa belum mengirimnya). Filter opsional:
+- `status`: `SUBMITTED`, `NEED_REVISION`, `VERIFIED` atau `REVOKED`
+- `q`: mencari di judul, nama mahasiswa dan NIM
+- `sort`: menurut `submittedAt` (waktu mahasiswa pertama kali mengirimnya): `newest` (default) atau `oldest` (yang
+  dikirim paling dulu ada di atas)
 
-Request: `GET /admin/submissions?status=SUBMITTED&page=1&pageSize=20`
+Request: `GET /admin/submissions?status=SUBMITTED&sort=oldest&page=1&pageSize=20`
 
 Response `200 OK`:
 
@@ -975,6 +1113,7 @@ Response `200 OK`:
         "name": "Maya Chen",
         "studentNumber": "22/498765/PA/21456"
       },
+      "submittedAt": "2026-09-18T07:32:00.000Z",
       "createdAt": "2026-09-18T07:05:02.000Z",
       "updatedAt": "2026-09-18T07:32:00.000Z"
     }
@@ -985,17 +1124,17 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (unknown status, bad page numbers), `401`, `403`.
+Error: `400 VALIDATION_ERROR` (status atau sort tidak dikenal, nomor halaman salah), `401`, `403`.
 
-To open one submission, the admin uses `GET /submissions/:id`.
+Untuk membuka satu submission, admin memakai `GET /submissions/:id`.
 
 ### PATCH /admin/users/:id/profile
 
-**Who:** `ADMIN` · **Page:** Correct a student's profile · **P1**
+**Siapa:** `ADMIN` · **Halaman:** Correct a student's profile · **P1**
 
-Corrects a student's name, NIM or programme, at any time. Send only the fields that change, with the same format
-rules as `PUT /auth/me/profile`. A field can't be emptied. This isn't in the audit log, because every audit log
-entry must belong to a submission.
+Memperbaiki nama, NIM atau program studi mahasiswa, kapan saja. Kirim hanya field yang berubah, dengan aturan format
+yang sama seperti `PUT /auth/me/profile`. Field tidak boleh dikosongkan. Ini tidak masuk audit log, karena setiap
+entri audit log harus milik sebuah submission.
 
 Request: `PATCH /admin/users/7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11/profile`
 
@@ -1021,18 +1160,18 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (empty body, an empty field or a bad NIM), `401`, `403`, `404 NOT_FOUND` (no such
-user, or the user isn't a student).
+Error: `400 VALIDATION_ERROR` (body kosong, field kosong atau NIM salah), `401`, `403`, `404 NOT_FOUND` (user tidak
+ada, atau user itu bukan mahasiswa).
 
 ### PATCH /submissions/:id/verify
 
-**Who:** `ADMIN`, state `SUBMITTED` · **Page:** Review submission · **P1**
+**Siapa:** `ADMIN`, status `SUBMITTED` · **Halaman:** Review submission · **P1**
 
-In one transaction: sets the state to `VERIFIED`, clears `revisionNote`, creates the confirmation code and writes
-the audit log entry. After the transaction, it emails the code to **the submission's student** (not the admin).
-If the email fails, the verification still stands and `emailSent` is `false`.
+Dalam satu transaction: mengubah status menjadi `VERIFIED`, menghapus `revisionNote`, membuat kode konfirmasi, dan
+menulis entri audit log. Setelah transaction, backend mengirim kode itu lewat email ke **mahasiswa pemilik
+submission** (bukan ke admin). Kalau email gagal, verifikasinya tetap berlaku dan `emailSent` bernilai `false`.
 
-Request: `PATCH /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/verify`, with no body.
+Request: `PATCH /submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/verify`, tanpa body.
 
 Response `200 OK`:
 
@@ -1048,6 +1187,7 @@ Response `200 OK`:
     "status": "VERIFIED",
     "accessPolicy": "PUBLIC",
     "revisionNote": null,
+    "changeNote": null,
     "student": {
       "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
       "name": "Maya Chen",
@@ -1072,6 +1212,7 @@ Response `200 OK`:
       "createdAt": "2026-09-20T02:15:44.000Z",
       "revokedAt": null
     },
+    "submittedAt": "2026-09-18T07:32:00.000Z",
     "createdAt": "2026-09-18T07:05:02.000Z",
     "updatedAt": "2026-09-20T02:15:44.000Z"
   },
@@ -1080,17 +1221,17 @@ Response `200 OK`:
 }
 ```
 
-Errors: `401`, `403`, `404`, `409 INVALID_STATE` (not `SUBMITTED`).
+Error: `401`, `403`, `404`, `409 INVALID_STATE` (bukan `SUBMITTED`).
 
-**Code format:** `TA-` followed by 12 random characters in groups of 4, made with `crypto.randomInt`. The characters
-are `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, which leaves out look-alikes such as 0/O and 1/I/L.
+**Format kode:** `TA-` lalu 12 karakter acak dalam kelompok berisi 4, dibuat dengan `crypto.randomInt`. Karakternya
+`23456789ABCDEFGHJKMNPQRSTUVWXYZ`, tanpa karakter yang mirip seperti 0/O dan 1/I/L.
 
 ### PATCH /submissions/:id/request-revision
 
-**Who:** `ADMIN`, state `SUBMITTED` · **Page:** Review submission · **P1**
+**Siapa:** `ADMIN`, status `SUBMITTED` · **Halaman:** Review submission · **P1**
 
-Sends the submission back to the student with a note (required, 10–2000 characters). The note is saved in
-`revisionNote` and in the audit log entry's `details`.
+Mengembalikan submission ke mahasiswa dengan catatan (wajib, 10–2000 karakter). Catatan disimpan di `revisionNote`
+dan di `details` milik entri audit log.
 
 Request:
 
@@ -1100,7 +1241,7 @@ Request:
 }
 ```
 
-Response `200 OK`: the updated Submission.
+Response `200 OK`: Submission yang sudah di-update.
 
 ```json
 {
@@ -1113,6 +1254,7 @@ Response `200 OK`: the updated Submission.
   "status": "NEED_REVISION",
   "accessPolicy": "INTERNAL",
   "revisionNote": "The PDF is missing the signed approval page. Please upload the full version.",
+  "changeNote": null,
   "student": {
     "id": "7b1e4c2a-5d3f-4e8a-9c21-0f6d8b3a2e11",
     "name": "Maya Chen",
@@ -1132,24 +1274,27 @@ Response `200 OK`: the updated Submission.
     }
   ],
   "confirmationCode": null,
+  "submittedAt": "2026-08-22T03:40:00.000Z",
   "createdAt": "2026-08-21T03:40:00.000Z",
   "updatedAt": "2026-08-25T09:12:30.000Z"
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (note missing or too short), `401`, `403`, `404`, `409 INVALID_STATE`.
+Error: `400 VALIDATION_ERROR` (catatan kosong atau terlalu pendek), `401`, `403`, `404`, `409 INVALID_STATE`.
 
 ### GET /admin/audit-logs
 
-**Who:** `ADMIN` · **Pages:** Audit log, Review submission (history of one submission) · **P2**
+**Siapa:** `ADMIN` · **Halaman:** Audit log, Review submission (riwayat satu submission) · **P2**
 
-Paged, newest first. Optional filters: `submissionId` and `action`. The actions are `STATUS_CHANGE`,
-`METADATA_EDIT`, `CODE_REVOKED` and `CODE_CHECKED`. `details` depends on the action:
+Dibagi per halaman, dari yang terbaru. Filter opsional: `submissionId` dan `action`. Action-nya adalah
+`STATUS_CHANGE`, `METADATA_EDIT`, `FILE_REPLACED`, `CODE_REVOKED` dan `CODE_CHECKED`. Isi `details` tergantung
+action-nya:
 
 | `action` | `details` |
 | --- | --- |
-| `STATUS_CHANGE` | `null`, or `{ "revisionNote": "..." }` when sent back for revision |
+| `STATUS_CHANGE` | `null`; `{ "revisionNote": "..." }` saat dikembalikan untuk revisi; `{ "changeNote": "..." }` saat resubmit setelah revisi |
 | `METADATA_EDIT` | `{ "changes": { "<field>": { "from": ..., "to": ... } } }` |
+| `FILE_REPLACED` | `{ "old": { "fileName": "...", "checksum": "..." }, "new": { "fileName": "...", "checksum": "..." } }` |
 | `CODE_REVOKED` | `{ "code": "...", "reason": "..." }` |
 | `CODE_CHECKED` | `{ "code": "...", "result": "VALID" or "REVOKED" }` |
 
@@ -1203,19 +1348,19 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR`, `401`, `403`.
+Error: `400 VALIDATION_ERROR`, `401`, `403`.
 
 ---
 
-## Faculty admin
+## Admin fakultas
 
 ### POST /verification/check
 
-**Who:** `FACULTY_ADMIN` · **Page:** Check confirmation code · **P1**
+**Siapa:** `FACULTY_ADMIN` · **Halaman:** Check confirmation code · **P1**
 
-Looks up a confirmation code. Before looking it up, the backend ignores case, spaces and missing dashes, so
-`ta8f3kq7xm2phd` finds `TA-8F3K-Q7XM-2PHD`. Every check of a code that exists writes a `CODE_CHECKED` audit log
-entry, which feeds the faculty dashboard history.
+Mencari kode konfirmasi. Sebelum mencari, backend mengabaikan huruf besar/kecil, spasi dan tanda strip yang hilang,
+jadi `ta8f3kq7xm2phd` menemukan `TA-8F3K-Q7XM-2PHD`. Setiap cek untuk kode yang ada menulis entri audit log
+`CODE_CHECKED`, yang dipakai untuk riwayat di dashboard fakultas.
 
 Request:
 
@@ -1225,7 +1370,7 @@ Request:
 }
 ```
 
-Response `200 OK`. `result` is `VALID` or `REVOKED`:
+Response `200 OK`. `result` bernilai `VALID` atau `REVOKED`:
 
 ```json
 {
@@ -1264,7 +1409,7 @@ Response `200 OK`. `result` is `VALID` or `REVOKED`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (empty code), `401`, `403`, `404 CODE_NOT_FOUND`:
+Error: `400 VALIDATION_ERROR` (kode kosong), `401`, `403`, `404 CODE_NOT_FOUND`:
 
 ```json
 {
@@ -1278,11 +1423,11 @@ Errors: `400 VALIDATION_ERROR` (empty code), `401`, `403`, `404 CODE_NOT_FOUND`:
 
 ### PATCH /verification/:code/revoke
 
-**Who:** `FACULTY_ADMIN` · **Page:** Check confirmation code · **P1**
+**Siapa:** `FACULTY_ADMIN` · **Halaman:** Check confirmation code · **P1**
 
-In one transaction: sets the code to `REVOKED` (with `revokedAt` and `revokedById`), sets the submission to
-`REVOKED` (which removes it from the public repository), and writes a `CODE_REVOKED` audit log entry with the
-reason. A reason is required (10–500 characters).
+Dalam satu transaction: mengubah kode menjadi `REVOKED` (dengan `revokedAt` dan `revokedById`), mengubah submission
+menjadi `REVOKED` (jadi submission itu hilang dari repository), dan menulis entri audit log `CODE_REVOKED` dengan
+alasannya. Alasan wajib diisi (10–500 karakter).
 
 Request: `PATCH /verification/TA-8F3K-Q7XM-2PHD/revoke`
 
@@ -1331,15 +1476,15 @@ Response `200 OK`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (reason missing or too short), `401`, `403`, `404 CODE_NOT_FOUND`,
+Error: `400 VALIDATION_ERROR` (alasan kosong atau terlalu pendek), `401`, `403`, `404 CODE_NOT_FOUND`,
 `409 CODE_ALREADY_REVOKED`.
 
 ### GET /verification/history
 
-**Who:** `FACULTY_ADMIN` · **Page:** Faculty dashboard ("recent checks") · **P2**
+**Siapa:** `FACULTY_ADMIN` · **Halaman:** Faculty dashboard ("recent checks") · **P2**
 
-The caller's own recent checks and revokes (the `CODE_CHECKED` and `CODE_REVOKED` audit log entries), paged and
-newest first.
+Cek dan revoke terakhir milik pemanggil sendiri (entri audit log `CODE_CHECKED` dan `CODE_REVOKED`), dibagi per
+halaman dan dari yang terbaru.
 
 Request: `GET /verification/history?pageSize=10`
 
@@ -1379,28 +1524,27 @@ Response `200 OK`:
 }
 ```
 
-Errors: `401`, `403`.
+Error: `401`, `403`.
 
 ---
 
-## Public repository
+## Repository
 
-These endpoints work without a token. If a valid token is sent, the backend uses it for the visibility rules in
-[Who can see and download what](#who-can-see-and-download-what). An invalid or expired token is answered with
-`401`, not silently ignored, so the frontend knows to log out.
+Endpoint ini butuh login (role apa pun). Tanpa token, atau dengan token yang tidak valid atau kedaluwarsa,
+jawabannya `401`. Apa yang dilihat setiap user mengikuti [Siapa bisa melihat apa](#siapa-bisa-melihat-apa).
 
 ### GET /artifacts
 
-**Who:** Public · **Page:** Public repository search · **P1**
+**Siapa:** Sudah login · **Halaman:** Repository search · **P1**
 
-Searches verified artifacts the caller may see. Paged. Optional filters:
-- `q`: searches the title, abstract, keywords, the student's name and the advisor
+Mencari artefak terverifikasi yang boleh dilihat pemanggil. Dibagi per halaman. Filter opsional:
+- `q`: mencari di judul, abstrak, keyword, nama mahasiswa dan pembimbing
 - `year`
-- `sort`: `newest` (by `verifiedAt`, the default) or `title`
+- `sort`: `newest` (menurut `verifiedAt`, default) atau `title`
 
 Request: `GET /artifacts?q=climate&year=2026&page=1&pageSize=20`
 
-Response `200 OK`: a page of Artifact objects.
+Response `200 OK`: satu halaman berisi objek Artifact.
 
 ```json
 {
@@ -1425,9 +1569,7 @@ Response `200 OK`: a page of Artifact objects.
           "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
           "uploadedAt": "2026-09-18T07:20:11.000Z"
         }
-      ],
-      "canDownload": true,
-      "downloadBlockedReason": null
+      ]
     }
   ],
   "page": 1,
@@ -1436,15 +1578,16 @@ Response `200 OK`: a page of Artifact objects.
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` (bad year or page numbers), `401` (invalid token sent).
+Error: `400 VALIDATION_ERROR` (tahun atau nomor halaman salah), `401`.
 
 ### GET /artifacts/:id
 
-**Who:** Public · **Page:** Artifact detail · **P1**
+**Siapa:** Sudah login · **Halaman:** Artifact detail · **P1**
 
-One Artifact. Answers `404` if it isn't `VERIFIED` or the caller may not see it, so its existence isn't revealed.
+Satu Artifact. Dijawab `404` kalau statusnya bukan `VERIFIED` atau pemanggil tidak boleh melihatnya, supaya tidak
+ketahuan bahwa artefak itu ada.
 
-Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382` (no token, for an `INTERNAL` artifact)
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382` (artefak `INTERNAL`)
 
 Response `200 OK`:
 
@@ -1469,34 +1612,57 @@ Response `200 OK`:
       "checksum": "9f2b6c1e4a7d8e0f3b5c2a9d6e1f4b7c0a3d5e8f1b4c7a0d2e5f8b1c4a7d0e3f",
       "uploadedAt": "2026-09-18T07:20:11.000Z"
     }
-  ],
-  "canDownload": false,
-  "downloadBlockedReason": "LOGIN_REQUIRED"
+  ]
 }
 ```
 
-Errors: `401` (invalid token sent), `404 NOT_FOUND`.
+Error: `401`, `404 NOT_FOUND`.
 
-### GET /artifacts/:id/files/:fileId/download
+### GET /artifacts/:id/files/:fileId/view
 
-**Who:** Public, subject to the access policy · **Page:** Artifact detail · **P1**
+**Siapa:** Sudah login, sesuai access policy · **Halaman:** Artifact detail · **P1**
 
-Returns a 10-minute download link, only if the artifact is `VERIFIED` and the access policy allows the caller.
+Menampilkan PDF skripsi di halaman, dengan watermark di setiap halaman PDF (email orang yang melihat dan jamnya dalam
+WIB). Hanya untuk dilihat: tidak ada download link. Jawabannya adalah PDF itu sendiri, bukan JSON, dengan
+`Content-Type: application/pdf`, `Content-Disposition: inline` dan `Cache-Control: no-store`. `Content-Length`
+adalah ukuran salinan yang sudah diberi watermark. Tampilkan dengan react-pdf tanpa tombol download (lihat
+[Siapa bisa melihat apa](#siapa-bisa-melihat-apa)).
 
-Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/download`
+Request: `GET /artifacts/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/files/a81f3c5d-2e94-4b7a-8c16-d05f9e3b7a42/view`
+
+Response `200 OK`: PDF yang sudah diberi watermark.
+
+Error: `401 UNAUTHENTICATED` (tidak ada token), `403 FORBIDDEN` (bukan `DOCUMENT`: dataset dan source code hanya
+untuk pemilik dan admin), `404 NOT_FOUND` (belum terverifikasi, `PRIVATE` dan bukan pemilik atau admin, atau file
+tidak ada), `422 INVALID_PDF` (PDF yang tersimpan tidak bisa dibuka, jadi tidak dikirim).
+
+---
+
+## Dosen pembimbing
+
+### GET /advisors
+
+**Siapa:** Sudah login · **Halaman:** Upload artifact, Submission detail (resubmit), Review submission (edit
+metadata) · **P1**
+
+Daftar dosen pembimbing untuk dropdown "Thesis supervisor", diurutkan menurut nama. Daftarnya tetap: tidak ada
+endpoint untuk menambah, mengubah atau menghapus. Untuk sekarang isinya 2 nama contoh, yang dimasukkan oleh migration
+`add_advisors`.
+
+Request: `GET /advisors`
 
 Response `200 OK`:
 
 ```json
 {
-  "url": "http://localhost:9000/ta-artifacts/submissions/3f2c9a1e-8b47-4d2a-a6c5-91e0d7b4f382/0a9e5b3c-skripsi-maya-chen.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=789ghi",
-  "fileName": "skripsi-maya-chen.pdf",
-  "expiresAt": "2026-10-30T04:20:00.000Z"
+  "items": [
+    { "id": "0b6f3d2e-9a41-4c87-b5e2-7d1a8c3f6e90", "name": "Dr. Elena Marquez" },
+    { "id": "a2c8e5f1-3b7d-4e96-8f04-1d9b6c2a7e35", "name": "Prof. Budi Santoso" }
+  ]
 }
 ```
 
-Errors: `401 UNAUTHENTICATED` (an `INTERNAL` artifact and no token: the frontend sends the visitor to log in),
-`404 NOT_FOUND` (not verified, `PRIVATE` and not the owner or an admin, or no such file).
+Error: `401`.
 
 ---
 
@@ -1504,7 +1670,7 @@ Errors: `401 UNAUTHENTICATED` (an `INTERNAL` artifact and no token: the frontend
 
 ### GET /health
 
-**Who:** Public · **Already built** in `backend/src/server.js`.
+**Siapa:** Public · **Sudah dibuat** di `backend/src/server.js`.
 
 Request: `GET /health`
 
@@ -1519,61 +1685,74 @@ Response `200 OK`:
 
 ---
 
-## Open questions
+## Pertanyaan terbuka
 
-Davi: please answer these (agree, or change the contract) before we remove the DRAFT note.
+Pertanyaan ini ditulis waktu kontrak API masih draft, untuk dijawab Davi. Sekarang API-nya sudah final. Jawaban yang
+mengubah kontrak ditandai **Diubah** atau **Selesai**.
 
-**Rules this draft had to decide**
+**Aturan yang harus diputuskan waktu draft**
 
-1. **Repository visibility.** A visitor can *see* an `INTERNAL` artifact's title and abstract but not download it;
-   `PRIVATE` artifacts are hidden from everyone except the owner and admins. Or should `INTERNAL` be hidden from
-   visitors entirely?
-2. **"Only VERIFIED is downloadable."** This draft applies that rule to the public repository only. The owner and
-   `ADMIN` can download files in any state, because the admin has to read a thesis before verifying it. OK?
-3. **Revoking.** Revoking a code also sets the submission to `REVOKED`, and that is final (no un-revoke, no
-   resubmit). OK?
-4. **"Admins" for `PRIVATE`.** Does that mean only `ADMIN`, or `FACULTY_ADMIN` too? This draft says only `ADMIN`.
-5. **Who checks codes.** Only `FACULTY_ADMIN` (as in the plan). The old backend also let `ADMIN` check codes.
-6. **Seeing the code in the app.** The owner and admins see the confirmation code in `GET /submissions/:id`, not
-   only in the email. OK?
+1. **Siapa bisa melihat repository.** Pengunjung bisa *melihat* judul dan abstrak artefak `INTERNAL` tapi tidak
+   bisa men-download-nya. Artefak `PRIVATE` disembunyikan dari semua orang kecuali pemilik dan admin. Atau apakah
+   `INTERNAL` harus disembunyikan sepenuhnya dari pengunjung?
+   **Diubah (review dari asisten dosen):** tidak ada pengunjung. Setiap endpoint repository butuh login,
+   `PUBLIC` dan `INTERNAL` sama-sama berarti semua user yang login, dan file hanya bisa dilihat (lihat
+   [Siapa bisa melihat apa](#siapa-bisa-melihat-apa)).
+2. **"Only VERIFIED is downloadable."** Draft ini memakai aturan itu hanya untuk repository publik. Pemilik dan
+   `ADMIN` bisa men-download file di status apa pun, karena admin harus membaca skripsi sebelum memverifikasinya.
+   OK?
+   **Diubah (review dari asisten dosen):** user lain hanya bisa *melihat* PDF skripsi dari artefak `VERIFIED`.
+   Pemilik dan `ADMIN` bisa melihat atau men-download file apa pun di status apa pun, dikirim langsung oleh backend.
+3. **Revoke.** Me-revoke kode juga mengubah submission menjadi `REVOKED`, dan itu final (tidak bisa dibatalkan,
+   tidak bisa resubmit). OK?
+4. **"Admin" untuk `PRIVATE`.** Apakah artinya hanya `ADMIN`, atau `FACULTY_ADMIN` juga? Draft ini bilang hanya
+   `ADMIN`.
+5. **Siapa yang mengecek kode.** Hanya `FACULTY_ADMIN` (seperti di rencana). Backend lama juga membolehkan `ADMIN`
+   mengecek kode.
+6. **Melihat kode di aplikasi.** Pemilik dan admin melihat kode konfirmasi di `GET /submissions/:id`, bukan hanya di
+   email. OK?
 
-**Changes from the names in `docs/plan.md`**
+**Perubahan dari nama di rencana awal proyek**
 
-7. `POST /submissions/:id/complete` became `POST /submissions/:id/submit`, because it's also used to resubmit after
-   revision.
-8. `PATCH /submissions/:id/verify` now only verifies. Sending back for revision is a separate
-   `PATCH /submissions/:id/request-revision`.
-9. `GET /artifacts/:id/download` became `GET /artifacts/:id/files/:fileId/download`, because a submission can have
-   several files.
-10. Endpoints added that the checklist didn't list: `GET /auth/me`, `PATCH /submissions/:id`,
+7. `POST /submissions/:id/complete` menjadi `POST /submissions/:id/submit`, karena juga dipakai untuk resubmit
+   setelah revisi.
+8. `PATCH /submissions/:id/verify` sekarang hanya untuk verifikasi. Mengembalikan untuk revisi memakai endpoint
+   terpisah, `PATCH /submissions/:id/request-revision`.
+9. `GET /artifacts/:id/download` menjadi `GET /artifacts/:id/files/:fileId/download`, karena satu submission bisa
+   punya beberapa file. Sekarang endpoint-nya `GET /artifacts/:id/files/:fileId/view` (hanya untuk dilihat).
+10. Endpoint yang ditambahkan dan tidak ada di daftar halaman: `GET /auth/me`, `PATCH /submissions/:id`,
     `POST /submissions/:id/files`, `DELETE /submissions/:id/files/:fileId`,
-    `GET /submissions/:id/files/:fileId/download`.
+    `GET /submissions/:id/files/:fileId/download`, `GET /submissions/:id/files/:fileId/view`.
 
-**Schema and backend details**
+**Detail skema dan backend**
 
-11. **Check history.** `AuditLog.submissionId` is required, so a check of a code that doesn't exist can't be
-    logged. This draft logs only checks of real codes (new action `CODE_CHECKED`). If the faculty dashboard must
-    also show failed checks, we need a new table.
-    **Resolved:** only checks of real codes are logged and shown in `GET /verification/history`; no new table.
-12. **Password reset** needs a new table for reset tokens (the plan already says so). That's a schema change.
-    **Resolved:** reset uses a 6-digit emailed code instead of a link, kept in the `EmailVerification` table
-    (a verified account has no verification code left), so no new table was needed.
-13. **File limits**: 10 files per submission, at least one `DOCUMENT`, the extension list above, and
-    100 MB = 104,857,600 bytes. OK?
-14. **Login token** lasts 8 hours with no refresh. When it expires, the next request gets `401` and the frontend
-    sends the user to log in again.
-15. **Failed emails.** If the code email fails, `emailSent` is `false`. Is a "resend code" endpoint needed for the
-    demo? It isn't in this draft.
-16. **Week 15, everything in Docker.** Presigned URLs must use an address the *browser* can reach
-    (`http://localhost:9000`), not the container name (`http://minio:9000`), because the address is part of the
-    signature. That probably means a second setting such as `MINIO_PUBLIC_URL`.
-    **Resolved (step 19):** links are signed for `MINIO_PUBLIC_URL`, which `docker-compose.yml` sets to
-    `http://localhost:9000`.
+11. **Riwayat pengecekan.** `AuditLog.submissionId` wajib diisi, jadi cek untuk kode yang tidak ada tidak bisa
+    dicatat. Draft ini hanya mencatat cek untuk kode yang benar-benar ada (action baru `CODE_CHECKED`). Kalau
+    dashboard fakultas juga harus menampilkan cek yang gagal, kita butuh tabel baru.
+    **Selesai:** hanya cek untuk kode yang ada yang dicatat dan ditampilkan di `GET /verification/history`. Tidak
+    ada tabel baru.
+12. **Reset password** butuh tabel baru untuk token reset (rencana sudah menyebutnya). Itu perubahan skema.
+    **Selesai:** reset memakai kode 6 digit lewat email, bukan link, dan disimpan di tabel `EmailVerification`
+    (akun terverifikasi sudah tidak punya kode verifikasi), jadi tidak perlu tabel baru.
+13. **Batas file**: 10 file per submission, minimal satu `DOCUMENT`, daftar ekstensi di atas, dan
+    100 MB = 104.857.600 byte. OK?
+    **Diubah (review dari asisten dosen):** tepat satu `DOCUMENT`. Revisi menggantinya.
+    **Diubah (masukan dari asisten dosen, 2026-11-22):** PDF skripsi (`DOCUMENT`) paling besar 30 MB. File lain
+    tetap 100 MB.
+14. **Token login** berlaku 8 jam tanpa refresh. Kalau sudah kedaluwarsa, request berikutnya dapat `401` dan
+    frontend mengarahkan user untuk login lagi.
+15. **Email yang gagal.** Kalau email kode gagal, `emailSent` bernilai `false`. Apakah demo butuh endpoint "kirim
+    ulang kode"? Endpoint itu tidak ada di draft ini.
+16. **Minggu 15, semuanya di Docker.** Presigned URL harus memakai alamat yang bisa dicapai *browser*
+    (`http://localhost:9000`), bukan nama container (`http://minio:9000`), karena alamat itu termasuk bagian dari
+    tanda tangan link. Artinya mungkin butuh setting kedua seperti `MINIO_PUBLIC_URL`.
+    **Selesai (langkah 19):** link ditandatangani untuk `MINIO_PUBLIC_URL`, yang diatur `docker-compose.yml` ke
+    `http://localhost:9000`. Sejak perubahan view-only, hanya upload link yang memakai presigned URL.
 
-**Registration and profile**
+**Registrasi dan profil**
 
-17. **Duplicate emails.** `POST /auth/register` answers `409` for a verified email, which reveals that it has an
-    account. Login and forgot-password avoid revealing this. OK for a campus-only system?
-18. **Resending.** A new code at most every 60 seconds, because each one gives 5 more guesses. OK?
-19. **Locking the profile.** "First submission" means the first time a submission leaves `DRAFT`, so a student with
-    only a draft can still fix a typo. OK?
+17. **Email ganda.** `POST /auth/register` menjawab `409` untuk email yang sudah terverifikasi, jadi ketahuan bahwa
+    email itu punya akun. Login dan lupa password tidak membocorkan ini. OK untuk sistem yang hanya untuk kampus?
+18. **Kirim ulang.** Kode baru paling sering setiap 60 detik, karena setiap kode memberi 5 tebakan lagi. OK?
+19. **Mengunci profil.** "Submission pertama" artinya pertama kali sebuah submission keluar dari `DRAFT`, jadi
+    mahasiswa yang hanya punya draft masih bisa memperbaiki salah ketik. OK?

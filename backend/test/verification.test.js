@@ -17,7 +17,6 @@ const check = (user, code) => send("post", user, "/verification/check", { code }
 const revoke = (user, code, reason = REASON) => send("patch", user, `/verification/${code}/revoke`, { reason });
 const staff = (role, name) => createUser({ role, name, studentNumber: null, programme: null });
 
-// A verified submission with one file and its confirmation code.
 async function createVerified() {
   const student = await createUser({ name: "Maya Chen" });
   const submission = await prisma.submission.create({

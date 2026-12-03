@@ -8,12 +8,12 @@ const adminRoutes = require("./routes/admin");
 const submissionRoutes = require("./routes/submissions");
 const verificationRoutes = require("./routes/verification");
 const artifactRoutes = require("./routes/artifacts");
+const advisorRoutes = require("./routes/advisors");
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
 app.use(express.json());
 
-// Quick check that the server is up and can reach the database
 app.get("/health", async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
@@ -29,6 +29,7 @@ app.use("/admin", adminRoutes);
 app.use("/submissions", submissionRoutes);
 app.use("/verification", verificationRoutes);
 app.use("/artifacts", artifactRoutes);
+app.use("/advisors", advisorRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
