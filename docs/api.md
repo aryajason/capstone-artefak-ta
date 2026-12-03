@@ -7,7 +7,8 @@
 3. [Aturan yang dijaga backend](#aturan-yang-dijaga-backend)
 4. [Objek bersama](#objek-bersama)
 5. Endpoint: [Auth](#auth) · [Submission mahasiswa](#submission-mahasiswa) · [Admin](#admin) ·
-   [Admin fakultas](#admin-fakultas) · [Repository](#repository) · [Health](#health)
+   [Admin fakultas](#admin-fakultas) · [Repository](#repository) · [Dosen pembimbing](#dosen-pembimbing) ·
+   [Health](#health)
 6. [Pertanyaan terbuka](#pertanyaan-terbuka)
 
 ## Aturan umum
@@ -73,6 +74,7 @@ Antrean admin diurutkan menurut `submittedAt` (lihat `GET /admin/submissions`).
 | 400 | `UNSUPPORTED_FILE_TYPE` | Ekstensi file tidak boleh untuk kind ini | Menampilkan pesannya |
 | 400 | `FILE_NOT_UPLOADED` | Submit saat ada file yang tidak pernah sampai ke storage | Minta upload file itu lagi |
 | 400 | `INVALID_PDF` | Saat submit atau replace: PDF skripsi tidak bisa dibuka (bukan PDF asli, rusak, atau dikunci password). File-nya dihapus | Minta upload PDF lagi |
+| 400 | `INVALID_ADVISOR` | `advisor` tidak ada di daftar `GET /advisors` | Minta memilih dosen pembimbing dari dropdown |
 | 400 | `INVALID_VERIFICATION_CODE` | Kode email salah atau tidak ada | Menampilkan pesan dan sisa percobaan |
 | 400 | `VERIFICATION_CODE_EXPIRED` | Kode email sudah lebih dari 15 menit | Menawarkan kirim kode baru |
 | 401 | `UNAUTHENTICATED` | Tidak ada token, atau token tidak valid atau kedaluwarsa | Logout, pindah ke `/login?from=<page>` |
@@ -93,7 +95,7 @@ Antrean admin diurutkan menurut `submittedAt` (lihat `GET /admin/submissions`).
 
 ## Semua endpoint
 
-Nama halaman ditulis sesuai nama halamannya di aplikasi.
+Ada 32 endpoint. Nama halaman ditulis sesuai nama halamannya di aplikasi.
 
 | Method | Path | Siapa yang boleh | Dipakai di halaman | Prioritas |
 | --- | --- | --- | --- | --- |
@@ -127,6 +129,7 @@ Nama halaman ditulis sesuai nama halamannya di aplikasi.
 | GET | `/artifacts` | Sudah login | Repository search | P1 |
 | GET | `/artifacts/:id` | Sudah login | Artifact detail | P1 |
 | GET | `/artifacts/:id/files/:fileId/view` | Sudah login | Artifact detail | P1 |
+| GET | `/advisors` | Sudah login | Upload artifact, Submission detail (resubmit), Review submission (edit metadata) | P1 |
 | GET | `/health` | Public | tidak ada (cek bahwa backend jalan; sudah dibuat) | selesai |
 
 ## Aturan yang dijaga backend
@@ -677,7 +680,8 @@ Error: `400 VALIDATION_ERROR` (status tidak dikenal), `401`, `403`.
 **Siapa:** `STUDENT` · **Halaman:** Upload artifact · **P1**
 
 Membuat `DRAFT` milik pemanggil. `abstract` boleh `null`. `keywords` boleh kosong.
-`accessPolicy` default-nya `INTERNAL` kalau tidak dikirim.
+`accessPolicy` default-nya `INTERNAL` kalau tidak dikirim. `advisor` wajib, dan harus persis salah satu nama dari
+[`GET /advisors`](#get-advisors).
 
 Request:
 
@@ -687,7 +691,7 @@ Request:
   "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
   "keywords": ["tangible interfaces", "climate data", "collaboration"],
   "year": 2026,
-  "advisor": "Dr. Budi Santoso",
+  "advisor": "Prof. Budi Santoso",
   "accessPolicy": "PUBLIC"
 }
 ```
@@ -701,7 +705,7 @@ Response `201 Created`: Submission yang baru.
   "abstract": "This thesis studies how tangible interfaces help small groups explore climate data together.",
   "keywords": ["tangible interfaces", "climate data", "collaboration"],
   "year": 2026,
-  "advisor": "Dr. Budi Santoso",
+  "advisor": "Prof. Budi Santoso",
   "status": "DRAFT",
   "accessPolicy": "PUBLIC",
   "revisionNote": null,
@@ -722,7 +726,8 @@ Response `201 Created`: Submission yang baru.
 ```
 
 Error: `400 VALIDATION_ERROR` (judul, tahun atau pembimbing kosong; tahun di luar 2000–2100; access policy tidak
-dikenal), `401`, `403`, `403 PROFILE_INCOMPLETE` (mahasiswa belum mengisi profilnya).
+dikenal), `400 INVALID_ADVISOR` (pembimbing tidak ada di daftar), `401`, `403`, `403 PROFILE_INCOMPLETE` (mahasiswa
+belum mengisi profilnya).
 
 ### GET /submissions/:id
 
@@ -781,6 +786,10 @@ Mengubah metadata. Kirim hanya field yang berubah: `title`, `abstract`, `keyword
 `accessPolicy`. Endpoint ini tidak pernah mengubah status. Edit oleh admin menulis entri audit log `METADATA_EDIT`
 yang berisi nilai lama dan nilai baru.
 
+`advisor` yang baru harus persis salah satu nama dari [`GET /advisors`](#get-advisors). Kalau `advisor` yang dikirim
+sama dengan yang sudah tersimpan, nilainya diterima tanpa dicek. Jadi submission lama yang pembimbingnya tidak ada di
+daftar tetap bisa diedit tanpa mengganti pembimbingnya.
+
 Request:
 
 ```json
@@ -829,8 +838,8 @@ Response `200 OK`: Submission yang sudah di-update (bentuknya sama seperti `GET 
 }
 ```
 
-Error: `400 VALIDATION_ERROR`, `401`, `403`, `404`, `409 INVALID_STATE` (misalnya mahasiswa mengedit saat statusnya
-`SUBMITTED`).
+Error: `400 VALIDATION_ERROR`, `400 INVALID_ADVISOR` (pembimbing baru tidak ada di daftar), `401`, `403`, `404`,
+`409 INVALID_STATE` (misalnya mahasiswa mengedit saat statusnya `SUBMITTED`).
 
 ### POST /submissions/:id/files
 
@@ -1626,6 +1635,34 @@ Response `200 OK`: PDF yang sudah diberi watermark.
 Error: `401 UNAUTHENTICATED` (tidak ada token), `403 FORBIDDEN` (bukan `DOCUMENT`: dataset dan source code hanya
 untuk pemilik dan admin), `404 NOT_FOUND` (belum terverifikasi, `PRIVATE` dan bukan pemilik atau admin, atau file
 tidak ada), `422 INVALID_PDF` (PDF yang tersimpan tidak bisa dibuka, jadi tidak dikirim).
+
+---
+
+## Dosen pembimbing
+
+### GET /advisors
+
+**Siapa:** Sudah login · **Halaman:** Upload artifact, Submission detail (resubmit), Review submission (edit
+metadata) · **P1**
+
+Daftar dosen pembimbing untuk dropdown "Thesis supervisor", diurutkan menurut nama. Daftarnya tetap: tidak ada
+endpoint untuk menambah, mengubah atau menghapus. Untuk sekarang isinya 2 nama contoh, yang dimasukkan oleh migration
+`add_advisors`.
+
+Request: `GET /advisors`
+
+Response `200 OK`:
+
+```json
+{
+  "items": [
+    { "id": "0b6f3d2e-9a41-4c87-b5e2-7d1a8c3f6e90", "name": "Dr. Elena Marquez" },
+    { "id": "a2c8e5f1-3b7d-4e96-8f04-1d9b6c2a7e35", "name": "Prof. Budi Santoso" }
+  ]
+}
+```
+
+Error: `401`.
 
 ---
 

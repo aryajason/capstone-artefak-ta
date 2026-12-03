@@ -435,6 +435,39 @@
       "name": "3. Upload flow (new student)",
       "item": [
         {
+          "name": "List advisors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the 2 advisors, sorted by name\", () => {",
+                  "  const names = pm.response.json().items.map((advisor) => advisor.name);",
+                  "  pm.expect(names).to.eql([\"Dr. Elena Marquez\", \"Prof. Budi Santoso\"]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/advisors"
+          }
+        },
+        {
           "name": "Create a draft",
           "event": [
             {
@@ -469,7 +502,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Postman Test Thesis\",\n  \"abstract\": \"Made by the Postman collection.\",\n  \"keywords\": [\n    \"postman\"\n  ],\n  \"year\": 2026,\n  \"advisor\": \"Dr. Budi Santoso\",\n  \"accessPolicy\": \"PUBLIC\"\n}"
+              "raw": "{\n  \"title\": \"Postman Test Thesis\",\n  \"abstract\": \"Made by the Postman collection.\",\n  \"keywords\": [\n    \"postman\"\n  ],\n  \"year\": 2026,\n  \"advisor\": \"Prof. Budi Santoso\",\n  \"accessPolicy\": \"PUBLIC\"\n}"
             },
             "url": "{{baseUrl}}/submissions"
           }

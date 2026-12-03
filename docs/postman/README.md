@@ -25,7 +25,7 @@ Dari command line: `npx newman run docs/postman/artefak-ta.postman_collection.js
 | --- | --- | --- |
 | 1. Log in | Maya, Rizky, Sari, Dimas | Menyimpan `mayaToken`, `adminToken`, `facultyToken`, `demoToken` |
 | 2. Register and verify | Mahasiswa baru | Daftar `student<time>@mail.ugm.ac.id`, membaca kode dari API Mailpit, verifikasi, login, mengisi profil |
-| 3. Upload flow | Mahasiswa baru itu | Draft, batas ukuran (PDF 31 MB ditolak, dataset 31 MB dapat link lalu dihapus lagi), upload link, PUT PDF asli yang kecil langsung ke MinIO (cek file disimpan terenkripsi, `AES256`), submit |
+| 3. Upload flow | Mahasiswa baru itu | Daftar dosen pembimbing (cek ada 2 nama), draft dengan pembimbing dari daftar itu, batas ukuran (PDF 31 MB ditolak, dataset 31 MB dapat link lalu dihapus lagi), upload link, PUT PDF asli yang kecil langsung ke MinIO (cek file disimpan terenkripsi, `AES256`), submit |
 | 4. Admin review | Rizky, lalu mahasiswa itu | Statistik, antrean (yang paling lama di atas, cek urutan menurut `submittedAt`), buka submission, lihat PDF (cek ada watermark: ukurannya beda dari file yang disimpan), kembalikan untuk revisi, ubah judul, upload PDF baru dan ganti PDF lama, submit lagi dengan catatan perubahan, verifikasi (menyimpan `code`), audit log (cek `FILE_REPLACED` dan catatannya) |
 | 5. Faculty | Sari | Cek kode baru, me-revoke kode itu, lalu melihat keduanya di riwayat pengecekannya |
 | 6. Repository (logged in) | Dimas, Sari | Pencarian (`401` tanpa token), skripsi `PUBLIC` milik Maya dan PDF-nya sebagai Dimas, skripsi `INTERNAL` milik Laras sebagai Sari (melihatnya tanpa token hasilnya `401`). Setiap cek PDF mencari `application/pdf`, `inline` dan `no-store` (setiap PDF yang dilihat adalah salinan dengan watermark) |
@@ -105,6 +105,8 @@ Setelah reset, `npx prisma db seed` mengembalikan password mahasiswa demo ke `de
 | `POST /submissions` | Tanpa Auth | `401 UNAUTHENTICATED` |
 | `POST /submissions` | Bearer `{{adminToken}}` | `403 FORBIDDEN` |
 | `POST /submissions` | `{"title":"x"}` | `400 VALIDATION_ERROR` |
+| `POST /submissions` | `"advisor":"Dr. Budi"` (tidak ada di `GET /advisors`) | `400 INVALID_ADVISOR` |
+| `GET /advisors` | Tanpa Auth | `401 UNAUTHENTICATED` |
 | `POST /submissions/:id/files` | `"fileName":"virus.exe"` | `400 UNSUPPORTED_FILE_TYPE` |
 | `POST /submissions/:id/files` | `DOCUMENT` dengan `"sizeBytes":31457281` (30 MB + 1 byte) | `413 FILE_TOO_LARGE`, "The thesis PDF can be at most 30 MB." |
 | `POST /submissions/:id/files` | `DATASET` dengan `"sizeBytes":104857601` (100 MB + 1 byte) | `413 FILE_TOO_LARGE`, "A DATASET file can be at most 100 MB." |

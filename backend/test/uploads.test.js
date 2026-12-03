@@ -8,13 +8,14 @@ const app = require("../src/app");
 const storage = require("../src/services/storage");
 const { signToken } = require("../src/services/token");
 
-const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
+const METADATA = { title: "A thesis", year: 2026, advisor: "Prof. Budi Santoso" };
 const PDF_FILE = { kind: "DOCUMENT", fileName: "thesis.pdf", mimeType: "application/pdf", sizeBytes: 11 };
 const DATASET_FILE = { kind: "DATASET", fileName: "data.csv", mimeType: "text/csv", sizeBytes: 11 };
 const MB = 1024 * 1024;
 
 const bearer = (user) => `Bearer ${signToken(user).token}`;
 const post = (user, path, body) => request(app).post(path).set("Authorization", bearer(user)).send(body);
+const patch = (user, path, body) => request(app).patch(path).set("Authorization", bearer(user)).send(body);
 const createSubmission = async (student, status = "DRAFT") =>
   prisma.submission.create({ data: { ...METADATA, studentId: student.id, status } });
 const addFile = (student, submission, body = PDF_FILE) =>
@@ -88,6 +89,52 @@ test("an incomplete profile gets 403 PROFILE_INCOMPLETE", async () => {
   const res = await post(student, "/submissions", METADATA);
   assert.equal(res.status, 403);
   assert.equal(res.body.error.code, "PROFILE_INCOMPLETE");
+});
+
+test("an advisor that isn't in the list gets 400 INVALID_ADVISOR", async () => {
+  const student = await createUser();
+  const res = await post(student, "/submissions", { ...METADATA, advisor: "Dr. Somebody Else" });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "INVALID_ADVISOR");
+  assert.equal(await prisma.submission.count(), 0);
+});
+
+test("changing the advisor to a name that isn't in the list gets 400 INVALID_ADVISOR", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const res = await patch(student, `/submissions/${submission.id}`, { advisor: "Dr. Somebody Else" });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.code, "INVALID_ADVISOR");
+});
+
+test("changing the advisor to a name in the list works", async () => {
+  const student = await createUser();
+  const submission = await createSubmission(student);
+  const res = await patch(student, `/submissions/${submission.id}`, { advisor: "Dr. Elena Marquez" });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.advisor, "Dr. Elena Marquez");
+});
+
+test("an old submission with an advisor outside the list can still be edited", async () => {
+  const student = await createUser();
+  const submission = await prisma.submission.create({
+    data: { ...METADATA, advisor: "Dr. Budi", studentId: student.id },
+  });
+  const res = await patch(student, `/submissions/${submission.id}`, { title: "A new title" });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.title, "A new title");
+  assert.equal(res.body.advisor, "Dr. Budi");
+});
+
+test("an old submission keeps its old advisor when the same name is sent again", async () => {
+  const student = await createUser();
+  const submission = await prisma.submission.create({
+    data: { ...METADATA, advisor: "Dr. Budi", studentId: student.id },
+  });
+  const res = await patch(student, `/submissions/${submission.id}`, { title: "A new title", advisor: "Dr. Budi" });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.title, "A new title");
+  assert.equal(res.body.advisor, "Dr. Budi");
 });
 
 test("adding a file saves it and answers with a 10-minute upload link", async () => {

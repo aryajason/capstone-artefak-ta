@@ -68,13 +68,19 @@ model EmailVerification {
   createdAt     DateTime  @default(now())
 }
 
+// Daftar dosen pembimbing untuk dropdown di form upload. Isinya diisi oleh migration add_advisors.
+model Advisor {
+  id   String @id @default(uuid())
+  name String @unique
+}
+
 model Submission {
   id           String            @id @default(uuid())
   title        String
   abstract     String?
   keywords     String[]
   year         Int
-  advisor      String
+  advisor      String            // nama dari tabel Advisor. Submission lama boleh punya nama lain
   status       SubmissionStatus  @default(DRAFT)
   accessPolicy AccessPolicy      @default(INTERNAL)
   revisionNote String?           // alasan admin mengembalikannya
