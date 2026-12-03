@@ -5,7 +5,7 @@ const { prisma, resetDb, createUser, sentConfirmations, mailShouldFail } = requi
 const app = require("../src/app");
 const { signToken } = require("../src/services/token");
 
-const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
+const METADATA = { title: "A thesis", year: 2026, advisor: "Prof. Budi Santoso" };
 const NOTE = "The PDF is missing the signed approval page.";
 
 const send = (method, user, path, body) => {
@@ -164,7 +164,7 @@ test("an admin edits metadata, and the old and new values are logged", async () 
   assert.equal(res.body.title, "A better title");
   assert.equal(res.body.year, 2025);
   assert.equal(res.body.status, "VERIFIED");
-  assert.equal(res.body.advisor, "Dr. Budi");
+  assert.equal(res.body.advisor, "Prof. Budi Santoso");
 
   const [log] = await auditLogs(submission);
   assert.equal(log.action, "METADATA_EDIT");

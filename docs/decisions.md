@@ -6,6 +6,26 @@ repo. Sekarang acuannya adalah file ini, `docs/api.md`, dan kodenya.
 
 **Tambahkan entri di sini setiap kali kita membuat atau mengubah keputusan.**
 
+## 2026-12-03
+
+- **Dosen pembimbing sekarang dipilih dari daftar tetap, untuk sekarang hanya 2 nama contoh.**
+  - Kenapa: form upload di Figma memakai dropdown untuk "Thesis supervisor", sedangkan backend menerima teks bebas.
+  - Apa: tabel baru `Advisor` (`id`, `name` yang unik), migration `add_advisors` (perubahan dari skema di rencana
+    awal). Isinya 2 nama contoh: "Dr. Elena Marquez" dan "Prof. Budi Santoso". Endpoint baru `GET /advisors` (role
+    apa pun yang login) mengembalikan daftarnya, diurutkan menurut nama. Tidak ada endpoint untuk menambah, mengubah
+    atau menghapus. Sekarang ada 32 endpoint.
+  - Kedua nama dimasukkan oleh migration, bukan oleh seed. Jadi namanya ada setelah `docker compose up --build` yang
+    baru, setelah `npx prisma migrate dev`, dan di database test, tanpa langkah seed.
+  - Kolom teks `Submission.advisor` tetap ada. `POST /submissions` selalu mengecek bahwa `advisor` persis salah satu
+    nama di daftar. `PATCH /submissions/:id` hanya mengeceknya kalau nilainya beda dari yang tersimpan. Kalau tidak
+    ada di daftar, jawabannya `400 INVALID_ADVISOR` ("Choose a thesis supervisor from the list."). Advisor tetap wajib
+    saat membuat submission, dan boleh tidak dikirim saat edit, seperti sebelumnya.
+  - Submission lama (termasuk data demo) tidak diubah. Submission lama tetap bisa diedit, juga kalau frontend
+    mengirim lagi nama pembimbing lamanya.
+  - 209 test backend lolos (7 test baru). Postman collection lolos terhadap stack Docker yang baru (40 request,
+    74 cek), dengan request baru "List advisors".
+  - Yang diganti: `advisor` berupa teks bebas.
+
 ## 2026-12-02
 
 - **Dokumentasi dan komentar kode sekarang dalam bahasa Indonesia.**

@@ -6,7 +6,7 @@ const { prisma, resetDb, createUser } = require("./helpers");
 const app = require("../src/app");
 const { signToken } = require("../src/services/token");
 
-const METADATA = { title: "A thesis", year: 2026, advisor: "Dr. Budi" };
+const METADATA = { title: "A thesis", year: 2026, advisor: "Prof. Budi Santoso" };
 
 const get = (user, path) => {
   const req = request(app).get(path);

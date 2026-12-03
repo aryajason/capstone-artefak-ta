@@ -29,6 +29,12 @@ const router = express.Router();
 const studentOnly = [requireAuth, requireRole("STUDENT")];
 const adminOnly = [requireAuth, requireRole("ADMIN")];
 
+// Advisor harus salah satu nama di tabel Advisor (pilihan di dropdown).
+async function requireKnownAdvisor(advisor) {
+  const found = await prisma.advisor.findUnique({ where: { name: advisor } });
+  if (!found) throw new AppError(400, "INVALID_ADVISOR", "Choose a thesis supervisor from the list.");
+}
+
 async function loadSubmission(req) {
   const submission = await prisma.submission.findUnique({
     where: { id: req.params.id },
@@ -139,6 +145,11 @@ router.patch("/:id", requireAuth, requireRole("STUDENT", "ADMIN"), async (req, r
     requireState(submission, ADMIN_EDITABLE_STATES);
   }
   const changes = validateSubmissionChanges(req.body);
+  // Advisor yang sama dengan yang tersimpan selalu diterima, jadi submission lama dengan nama di luar daftar
+  // tetap bisa diedit tanpa mengganti advisor-nya.
+  if (changes.advisor !== undefined && changes.advisor !== submission.advisor) {
+    await requireKnownAdvisor(changes.advisor);
+  }
 
   const update = prisma.submission.update({ where: { id: submission.id }, data: changes, include: INCLUDE_ALL });
   if (req.user.role === "STUDENT") {
@@ -197,8 +208,10 @@ router.patch("/:id/request-revision", adminOnly, async (req, res) => {
 });
 
 router.post("/", studentOnly, requireCompleteProfile, async (req, res) => {
+  const fields = validateSubmission(req.body);
+  await requireKnownAdvisor(fields.advisor);
   const submission = await prisma.submission.create({
-    data: { ...validateSubmission(req.body), studentId: req.user.id },
+    data: { ...fields, studentId: req.user.id },
     include: INCLUDE_ALL,
   });
   res.status(201).json(toSubmission(submission));
