@@ -55,12 +55,14 @@ export async function fetchAdminStats() {
 export async function fetchAdminSubmissions(params?: {
   status?: string;
   q?: string;
+  sort?: string;
   page?: number;
   pageSize?: number;
 }) {
   const query = new URLSearchParams();
   if (params?.status) query.set('status', params.status);
   if (params?.q) query.set('q', params.q);
+  if (params?.sort) query.set('sort', params.sort);
   if (params?.page) query.set('page', String(params.page));
   if (params?.pageSize) query.set('pageSize', String(params.pageSize));
   const qs = query.toString();
@@ -74,8 +76,11 @@ export async function fetchAdminSubmissions(params?: {
 
 export async function verifySubmission(id: string) {
   return apiFetch<{
-    submission: { status: SubmissionStatus };
-    confirmationCode: { code: string; status: string };
+    submission: {
+      status: SubmissionStatus;
+      confirmationCode?: { code: string; status: string } | null;
+    };
+    confirmationCode?: { code: string; status: string };
     emailSent: boolean;
   }>(`/submissions/${id}/verify`, {
     method: 'PATCH',
