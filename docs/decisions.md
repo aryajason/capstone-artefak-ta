@@ -6,6 +6,20 @@ repo. Sekarang acuannya adalah file ini, `docs/api.md`, dan kodenya.
 
 **Tambahkan entri di sini setiap kali kita membuat atau mengubah keputusan.**
 
+## 2026-12-12
+
+- **Frontend juga jalan di Docker Compose. Satu perintah menyalakan semuanya, dan ada `setup.sh`.**
+  - Apa: `frontend/Dockerfile` (Node 24.21.0 seperti backend) membuat build Next.js lalu menjalankan `next start`
+    di port 5173. Service `frontend` di `docker-compose.yml` mendapat `NEXT_PUBLIC_API_URL=http://localhost:3000`
+    saat build. Alamatnya `localhost`, bukan nama service `backend`, karena yang memanggil backend adalah browser.
+    `docker compose up --build` sekarang menyalakan 5 service. `setup.sh` di root mengecek Git dan Docker, meng-clone
+    repo kalau perlu, membuat `.env` dari `.env.example`, lalu menyalakan semuanya.
+  - Supaya `next build` lolos, `app/layout.tsx` membungkus aplikasi dengan satu `<Suspense>`. Tanpa itu,
+    `cacheComponents` di `next.config.ts` menghentikan build karena `usePathname` di layout admin. Tampilannya tidak
+    berubah.
+  - Kenapa: untuk pengumpulan akhir, siapa pun cukup install Docker dan Git. Node.js tidak perlu lagi.
+  - Yang diganti: frontend dijalankan dengan `npm run dev` di terminal kedua.
+
 ## 2026-12-03
 
 - **Dosen pembimbing sekarang dipilih dari daftar tetap, untuk sekarang hanya 2 nama contoh.**
@@ -229,8 +243,8 @@ repo. Sekarang acuannya adalah file ini, `docs/api.md`, dan kodenya.
   - Yang diganti: id `fake-*` di `session.ts` milik frontend (akan di-update oleh Davi).
 - **Pembagian tugas ditukar:** Arya memegang `backend/`, Davi memegang `frontend/`.
   - Kenapa: keputusan tim di minggu 9.
-  - Yang diganti: pembagian di rencana awal (Davi backend, Arya frontend). Pekerjaan mock API berhenti. Rencananya
-    ada di branch `feat/mock-api` untuk Davi.
+  - Yang diganti: pembagian di rencana awal (Davi backend, Arya frontend). Pekerjaan mock API berhenti dan tidak
+    dilanjutkan, karena frontend langsung memakai backend sungguhan.
 
 ## 2026-10-30
 

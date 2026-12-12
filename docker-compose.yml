@@ -1,4 +1,4 @@
-# Semua yang dibutuhkan untuk demo: database, penyimpanan file, inbox email palsu dan backend.
+# Semua yang dibutuhkan untuk demo: database, penyimpanan file, inbox email palsu, backend dan frontend.
 # Username dan password diambil dari file .env di sebelah file ini (salin .env.example ke .env).
 # Port hanya dibuka di 127.0.0.1. Jadi hanya laptop kamu sendiri yang bisa mengaksesnya, bukan orang lain di Wi-Fi.
 #
@@ -75,6 +75,18 @@ services:
       mailpit:
         condition: service_started
     # MinIO bisa butuh beberapa detik untuk start. Kalau backend siap lebih dulu, backend berhenti lalu mencoba lagi.
+    restart: on-failure
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Yang memanggil backend adalah browser, bukan container ini. Jadi alamatnya localhost, bukan "backend".
+        NEXT_PUBLIC_API_URL: http://localhost:3000
+    ports:
+      - "127.0.0.1:5173:5173" # website: http://localhost:5173
+    depends_on:
+      - backend
     restart: on-failure
 
 volumes:

@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# dibuat otomatis oleh next dev, tidak dipakai di repo ini
+AGENTS.md

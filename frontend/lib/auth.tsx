@@ -65,16 +65,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const logout = async () => {
-      try {
-        await apiFetch('/auth/logout', { method: 'POST' });
-      } catch {
-        // Tetap lanjutkan pembersihan sesi di frontend meskipun request gagal
-      } finally {
-        setUser(null);
-        router.replace('/auth');
-      }
-    };
+  // Backend tidak punya endpoint logout: token cukup dihapus dari browser.
+  const logout = () => {
+    clearToken();
+    setUser(null);
+    router.replace('/auth');
+  };
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>

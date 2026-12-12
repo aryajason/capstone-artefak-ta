@@ -30,35 +30,65 @@ Tidak ada pengunjung tanpa login. Selain halaman login dan registrasi, semua hal
 
 ## Stack
 
-- **Frontend:** React, Vite, TypeScript, Tailwind CSS, React Router (di `frontend/`)
+- **Frontend:** Next.js, TypeScript, Tailwind CSS (di `frontend/`)
 - **Backend:** Node.js, Express 5, Prisma 5, PostgreSQL (di `backend/`)
 - **Penyimpanan file:** MinIO (mirip S3). Setiap file dienkripsi (SSE-S3, AES-256).
 - **Email:** Nodemailer ke Mailpit (inbox lokal, tidak ada email yang benar-benar terkirim). Bisa juga ke inbox
   sungguhan lewat Gmail kalau diatur (lihat [Email sungguhan lewat Gmail](#email-sungguhan-lewat-gmail)).
 - Semuanya jalan dengan Docker Compose.
 
+## Requirement
+
+Yang perlu di-install hanya dua:
+
+- **Docker:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) di Windows atau Mac. Di Linux:
+  Docker Engine dengan plugin Docker Compose.
+- **Git**
+
+Node.js tidak perlu di-install. Frontend dan backend jalan di dalam Docker.
+
+Port yang dipakai (harus kosong, hanya dibuka di `127.0.0.1`):
+
+| Port | Service |
+| --- | --- |
+| 5173 | Frontend |
+| 3000 | Backend |
+| 5432 | PostgreSQL |
+| 9000 | MinIO (S3 API) |
+| 9001 | MinIO console |
+| 1025 | Mailpit (SMTP) |
+| 8025 | Mailpit (inbox di browser) |
+
+## Setup otomatis dengan setup.sh
+
+`setup.sh` mengerjakan semua langkah di bawah dalam satu perintah. Jalankan di Linux, atau di Windows lewat Git Bash
+atau WSL:
+
+```sh
+bash setup.sh
+```
+
+Script ini:
+
+1. Mengecek bahwa Git, Docker dan Docker Compose sudah ada dan Docker sedang jalan. Di Linux, kalau Docker belum
+   ada, script menawarkan untuk meng-install-nya dengan script resmi dari get.docker.com. Di Windows dan Mac, script
+   minta kamu meng-install Docker Desktop dulu, lalu berhenti.
+2. Kalau dijalankan di luar folder repo, script meng-clone repo ini dan masuk ke foldernya.
+3. Menyalin `.env.example` ke `.env` kalau `.env` belum ada. Nilai di `.env.example` sudah cukup untuk demo.
+4. Menjalankan `docker compose up --build -d`, lalu menampilkan alamat yang bisa dibuka dan akun demo.
+
 ## Menjalankan dengan Docker
 
-Yang dibutuhkan: [Docker Desktop](https://www.docker.com/products/docker-desktop/) yang sedang jalan, dan Node.js
-untuk frontend.
+Kalau tidak memakai `setup.sh`, cukup satu perintah untuk menyalakan semuanya:
 
-1. Jalankan backend dan semua service-nya:
+```sh
+cp .env.example .env   # hanya pertama kali
+docker compose up --build
+```
 
-   ```sh
-   cp .env.example .env
-   docker compose up --build
-   ```
-
-   Perintah ini menyalakan database, MinIO, Mailpit, dan backend. Backend menyiapkan database dan mengisi test user
-   serta data demo sendiri. Backend siap kalau log menampilkan `Backend running on http://localhost:3000`.
-
-2. Di terminal kedua, jalankan frontend:
-
-   ```sh
-   cd frontend
-   npm install
-   npm run dev
-   ```
+Perintah ini menyalakan database, MinIO, Mailpit, backend dan frontend. Backend menyiapkan database dan mengisi test
+user serta data demo sendiri. Backend siap kalau log menampilkan `Backend running on http://localhost:3000`. Akun
+demo ada di [docs/postman/README.md](docs/postman/README.md#akun-demo).
 
 | Apa | Alamat |
 | --- | --- |
@@ -70,7 +100,8 @@ untuk frontend.
 Catatan:
 - Setiap `docker compose up` mengembalikan data demo ke awal. Data lain yang kamu buat tetap ada.
 - `Ctrl+C` menghentikan semuanya. `docker compose down` menghapus container, tapi datanya tetap tersimpan.
-- Setelah pull kode backend baru, tetap pakai `--build` supaya image backend dibuat ulang.
+- Setelah pull kode baru, tetap pakai `--build` supaya image backend dan frontend dibuat ulang.
+- Untuk mengubah frontend dengan reload otomatis, lihat [frontend/README.md](frontend/README.md).
 
 ### Development backend
 
