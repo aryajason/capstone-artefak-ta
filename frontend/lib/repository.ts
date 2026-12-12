@@ -82,7 +82,7 @@ export async function verifyConfirmationCode(code: string): Promise<VerifyCodeRe
       code: codeValue,
       status: codeStatus,
       createdAt:
-        (isObjectCode ? raw.code.createdAt : raw.issuedAt || raw.createdAt) ||
+        (isObjectCode ? raw.code.issuedAt : raw.issuedAt || raw.createdAt) ||
         raw.submission?.verifiedAt ||
         new Date().toISOString(),
       revokedAt: (isObjectCode ? raw.code.revokedAt : raw.revokedAt) ?? null,

@@ -1,4 +1,4 @@
-import { apiFetch } from './api';
+import { API_URL, ApiError, apiFetch, getToken } from './api';
 
 export type SubmissionStatus = 'DRAFT' | 'SUBMITTED' | 'NEED_REVISION' | 'VERIFIED' | 'REVOKED';
 export type AccessPolicy = 'PUBLIC' | 'INTERNAL' | 'PRIVATE';
@@ -90,8 +90,28 @@ export async function fetchSubmissionDetail(id: string) {
   return apiFetch<SubmissionDetail>(`/submissions/${id}`);
 }
 
-export async function downloadSubmissionFile(submissionId: string, fileId: string) {
-  return apiFetch<{ url: string; fileName: string; expiresAt: string }>(
-    `/submissions/${submissionId}/files/${fileId}/download`
-  );
+// Backend mengirim isi file-nya langsung (bukan link), jadi file diambil dengan token lalu disimpan oleh browser.
+// Caranya sama seperti handleDownloadAttachment di app/admin/submissions/[id]/page.tsx.
+export async function downloadSubmissionFile(submissionId: string, fileId: string, fileName: string) {
+  const token = getToken();
+  const res = await fetch(`${API_URL}/submissions/${submissionId}/files/${fileId}/download`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => null);
+    throw new ApiError(
+      res.status,
+      errJson?.error?.code || 'UNKNOWN_ERROR',
+      errJson?.error?.message || 'Download failed.'
+    );
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

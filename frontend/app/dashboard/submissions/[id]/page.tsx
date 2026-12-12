@@ -45,10 +45,9 @@ export default function SubmissionDetailPage() {
     if (id) loadDetail();
   }, [id]);
 
-  const handleDownload = async (fileId: string) => {
+  const handleDownload = async (fileId: string, fileName: string) => {
     try {
-      const res = await downloadSubmissionFile(id, fileId);
-      window.open(res.url, '_blank');
+      await downloadSubmissionFile(id, fileId, fileName);
     } catch (err) {
       alert(err instanceof ApiError ? err.message : 'Download failed.');
     }
@@ -234,7 +233,7 @@ export default function SubmissionDetailPage() {
                     )}
                   </div>
                   <button
-                    onClick={() => handleDownload(f.id)}
+                    onClick={() => handleDownload(f.id, f.fileName)}
                     className="flex items-center space-x-1.5 bg-white border border-gray-200 text-gray-700 px-3 py-1.5 rounded-md text-xs font-medium hover:bg-gray-50 transition shrink-0"
                   >
                     <Download size={14} />
